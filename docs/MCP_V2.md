@@ -66,8 +66,10 @@ on a write returns `unknown` and directs the caller to its original receipt.
 
 The creation specification preserves printed facts and never asks AI to solve
 the question during extraction. `answer_hint` is for visible official answers;
-AI-generated solutions and answer corrections can subsequently be proposed
-for owner review. Confirmed personal ideas retain
+both creation tools accept only an empty legacy `solution_text` placeholder.
+Use `submit_problem_update` to propose solutions and answer corrections for
+owner review. The 5,000-character text limit applies before TipTap conversion
+to the stem, each part and a proposed solution. Confirmed personal ideas retain
 `user_confirmed_external` provenance. Approved AI content changes retain
 `ai_proposed_user_approved` provenance rather than becoming printed facts.
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { ProblemHtmlContent, StoredProblemPartsSchema } from '@/lib/schemas';
 import { callV2Tool, findV2Tool } from '@/lib/mcp/v2-tools';
 import { fingerprint, OperationExecutor } from '@/lib/mcp/v2-operations';
 import type { McpToolContext } from '@/lib/mcp/tool-registry';
@@ -160,6 +161,37 @@ describe('MCP v2 operation orchestration', () => {
     expect(h.op().arguments.initial_idea_draft).toBe('my original idea');
     expect(h.rpc.mock.calls[0][1].p_credential_kind).toBe('oauth');
     expect(h.commits()).toBe(1);
+  });
+  it('stores formula-heavy text that fits the advertised source length', async () => {
+    const h = harness();
+    const content = '$x$ '.repeat(1250);
+    const result = await callV2Tool(h.ctx, 'create_problem', {
+      ...args,
+      content,
+      parts: [{ ...args.parts[0], content }],
+    });
+    expect(result.status).toBe('completed');
+    expect(h.op().prepared.content.length).toBeGreaterThan(5000);
+    expect(h.op().prepared.parts[0].content.length).toBeGreaterThan(5000);
+    expect(ProblemHtmlContent.safeParse(h.op().prepared.content).success).toBe(
+      true
+    );
+    expect(
+      StoredProblemPartsSchema.safeParse(h.op().prepared.parts).success
+    ).toBe(true);
+    expect(result.data).toMatchObject({
+      item: { solution_text: '', parts: [{ content_text: content.trim() }] },
+    });
+  });
+  it('blocks legacy creation operations carrying an unapproved solution', async () => {
+    const h = harness();
+    const result = await callV2Tool(h.ctx, 'create_problem', {
+      ...args,
+      solution_text: 'Legacy solution',
+    });
+    expect(result.error?.code).toBe('solution_review_required');
+    expect(h.op().prepared).toBeNull();
+    expect(h.commits()).toBe(0);
   });
   it('checks the durable receipt after a lost commit response without recording failure or resubmitting', async () => {
     const h = harness(true);

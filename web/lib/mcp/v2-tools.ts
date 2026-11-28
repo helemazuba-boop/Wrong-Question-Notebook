@@ -9,7 +9,11 @@ import {
 } from '@/lib/problem-extraction-service';
 import { sanitizeHtmlContent } from '@/lib/html-sanitizer';
 import { convertMathTextToTipTapHtml } from '@/lib/math-to-tiptap';
-import { AnswerConfigSchema, ProblemPartsSchema } from '@/lib/schemas';
+import {
+  AnswerConfigSchema,
+  ProblemHtmlContent,
+  ProblemPartsSchema,
+} from '@/lib/schemas';
 import {
   createNoteStudySession,
   recordNoteStudyObservation,
@@ -28,6 +32,7 @@ import {
   EDIT_TOOLS,
   MCP_V2_INSTRUCTIONS,
   MCP_V2_VERSION,
+  ProblemText,
   ProposalSchemas,
   type McpV2Result,
   type McpV2ToolName,
@@ -269,6 +274,16 @@ async function prepareProblem(
       tags: extracted.extraction.new_tag_names,
     };
   }
+  if (
+    !ProblemText.safeParse(draft.content).success ||
+    draft.parts.some(
+      (part: JsonObject) => !ProblemText.safeParse(part.content).success
+    )
+  )
+    throw new McpV2Error(
+      'content_too_long',
+      '总题干或小题题干超过 5000 字符，请缩短后使用新的 request_id。'
+    );
   if (!draft.parts.every((p: JsonObject, i: number) => p.index === i + 1))
     throw new McpV2Error('invalid_part_indexes', '小题序号必须从 1 连续递增。');
   for (const p of draft.parts) {
@@ -323,29 +338,23 @@ async function prepareProblem(
       'invalid_parts',
       '识别的小题超出 WQN 内容、选项或分值限制。'
     );
-  const content = html(draft.content),
-    solution = args.solution_text ? html(args.solution_text) : '';
-  if (content.length > 5000 || solution.length > 5000)
-    throw new McpV2Error(
-      'content_too_long',
-      '转换后的题目或解析超过 WQN 内容长度限制。'
-    );
   return {
     kind: 'problem',
     problem_id: problemId(ctx.userId, args.request_id),
     title: draft.title,
-    content,
+    content: ProblemHtmlContent.parse(
+      convertMathTextToTipTapHtml(draft.content)
+    ),
     parts: parts.data,
     subject_id: subjectId,
     problem_set_id: args.problem_set_id ?? null,
     tags: [...new Set(draft.tags ?? [])],
-    solution_text: solution,
+    solution_text: '',
     assets,
     needs_images: Boolean(draft.suggest_image_asset) && assets.length === 0,
     source: {
       source_kind: fromImages ? 'images' : 'structured',
       answer_origin: 'printed_official',
-      ...(args.solution_text ? { solution_origin: 'ai_supplied' } : {}),
       confidence: draft.confidence ?? null,
       ...(ingestion
         ? {
@@ -536,6 +545,14 @@ async function executeWrite(
   executor.startRenewal();
   try {
     await guardOperation(ctx, op);
+    const createsProblem =
+      name === 'create_problem' || name === 'create_problem_from_images';
+    // Old operations can resume without passing through today's input schema.
+    if (createsProblem && (args.solution_text || op.prepared?.solution_text))
+      throw new McpV2Error(
+        'solution_review_required',
+        '创建题目时请省略解析，创建后使用 submit_problem_update 交给用户审核。'
+      );
     const edit = EDIT_TOOLS[name];
     if (edit) {
       if (Object.keys(args.changes).length === 0)
@@ -574,7 +591,7 @@ async function executeWrite(
         p_expected_idea_revision: args.expected_initial_idea_revision ?? null,
       });
     } else if (op.prepared) await executor.commit();
-    else if (name === 'create_problem' || name === 'create_problem_from_images')
+    else if (createsProblem)
       await executor.commit(
         await prepareProblem(ctx, args, name === 'create_problem_from_images')
       );
