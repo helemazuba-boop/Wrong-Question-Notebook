@@ -40,10 +40,12 @@ import {
 import {
   beginOperation,
   loadOperation,
+  mcpFailure,
   operationRpc,
   operationUrl,
   operationView,
   pendingActions,
+  receiptFailure,
   OperationExecutor,
   McpV2Error,
   type JsonObject,
@@ -139,14 +141,9 @@ const empty = (
   warnings: [],
 });
 export function failure(error: unknown): McpV2Result {
-  const e = error as { code?: string; message?: string; retryable?: boolean };
   return {
     ...empty('failed'),
-    error: {
-      code: e.code ?? 'tool_execution_failed',
-      message: e instanceof McpV2Error ? e.message : '工具执行失败。',
-      retryable: Boolean(e.retryable),
-    },
+    error: mcpFailure(error),
   };
 }
 export function problemId(userId: string, requestId: string) {
@@ -510,11 +507,12 @@ async function operationResult(
       },
     ];
   if (op.state === 'failed' || op.state === 'rejected')
-    result.error = op.error ?? {
-      code: 'proposal_rejected',
-      message: '用户已拒绝本次提案。',
-      retryable: false,
-    };
+    result.error = receiptFailure(
+      op.error ?? {
+        code:
+          op.state === 'rejected' ? 'proposal_rejected' : 'preparation_failed',
+      }
+    );
   if (
     (op.resume_expired || Date.parse(op.recover_until) <= Date.now()) &&
     ['preparing', 'prepared', 'failed'].includes(op.state)
