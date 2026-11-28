@@ -342,8 +342,8 @@ ensure_builder() {
       )
       if [[ -n "$BUILD_NO_PROXY" ]]; then
         args+=(
-          --driver-opt "env.NO_PROXY=$BUILD_NO_PROXY"
-          --driver-opt "env.no_proxy=$BUILD_NO_PROXY"
+          --driver-opt "\"env.NO_PROXY=$BUILD_NO_PROXY\""
+          --driver-opt "\"env.no_proxy=$BUILD_NO_PROXY\""
         )
       fi
     fi
