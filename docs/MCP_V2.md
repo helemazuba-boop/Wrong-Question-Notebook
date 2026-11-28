@@ -28,6 +28,12 @@ store Problem analyses as Notes, or use knowledge tags as mistake categories.
 
 ## Contract and AI guidance
 
+The HTTP endpoint negotiates MCP protocol `2025-06-18`. Requests with an
+explicit protocol version header must use that version. Clients that omit
+the header use the advertised profile. Browser Origin headers must match
+the configured public application origin. Command-line and server clients
+can omit Origin.
+
 The external endpoint no longer accepts legacy field aliases or
 `create_problem(get_prompt=true)`. Creation is a pure write; the specification
 and workflow guide are separate read/control tools. Inputs reject unknown
