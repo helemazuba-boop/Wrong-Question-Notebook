@@ -5282,6 +5282,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      oauth_rotate_refresh_token: {
+        Args: {
+          p_current_refresh_token_hash: string;
+          p_client_id: string;
+          p_resource: string;
+          p_access_token_hash: string;
+          p_refresh_token_hash: string;
+          p_access_ttl_seconds: number;
+          p_refresh_ttl_seconds: number;
+        };
+        Returns: Json;
+      };
       agent_mark_control_v1: {
         Args: { p_action: string; p_payload: Json };
         Returns: Json;

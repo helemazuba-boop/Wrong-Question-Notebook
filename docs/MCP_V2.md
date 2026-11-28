@@ -152,6 +152,11 @@ portal or existing deck page. System decks allow read access only.
 
 ## Files and migration order
 
+OAuth token refresh requires the `20261128000000_oauth_refresh_rotation.sql`
+migration before deploying the matching application build. Rotation revokes
+the old token and issues its replacement in one transaction. Reuse revokes
+active credentials for the same user and OAuth client.
+
 - `web/lib/mcp/v2-contracts.ts`: strict contracts, DTOs and instructions.
 - `web/lib/mcp/v2-tools.ts`: task orchestration and registered write preparation.
 - `web/lib/mcp/v2-operations.ts`: fingerprints, leases, receipt recovery and native command interception.
