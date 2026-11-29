@@ -59,7 +59,7 @@ export async function deriveProblemImageAssets(
           error instanceof EinkDerivationError
             ? `${error.code}: ${error.message}`
             : error;
-        console.warn(`[eink] derivation skipped for ${asset.path}:`, detail);
+        console.warn('[eink] derivation skipped for', asset.path, detail);
         return asset;
       }
     })

@@ -22,6 +22,14 @@
       "relatedSources": []
     },
     {
+      "ruleId": "js/insufficient-password-hash",
+      "path": "web/lib/mcp/v2-tools.ts",
+      "sha256": "654e03e55ebb3a8a014515c22a81733e7e2a340fb7bd75ee1d9b10e644a020fa",
+      "justification": "This SHA-256 builds a deterministic UUID-style idempotency key from the user id and request id; it is not a password or bearer credential, and no secret is stored or compared.",
+      "expires": "2027-01-08",
+      "relatedSources": []
+    },
+    {
       "ruleId": "js/user-controlled-bypass",
       "path": "web/app/[locale]/auth/confirm/route.ts",
       "sha256": "b9b4afb4cbc68825ad13e403a42cc660302507f533c4db57a70ed33b4c46ed02",
