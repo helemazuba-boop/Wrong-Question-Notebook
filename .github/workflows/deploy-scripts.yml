@@ -21,5 +21,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The deploy env policy invokes web/scripts/validate-opencode-env.mjs,
+      # which imports the TypeScript policy module and therefore needs zod.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web policy dependency
+        run: npm ci --prefix web --ignore-scripts
+
       - name: Run deploy script test suite
         run: bash deploy/tests/run.sh
