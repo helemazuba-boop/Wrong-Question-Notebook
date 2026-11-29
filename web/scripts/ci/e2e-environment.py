@@ -31,6 +31,9 @@ values = {
     'NEXT_TELEMETRY_DISABLED': '1',
     'CRON_SECRET': secrets.token_urlsafe(32),
     'WQN_E2E_SUPABASE_PORT': str(api.port),
+    # Every spec signs in as the same account, so the full browser matrix
+    # would exhaust the default 100 requests / 15 minutes API bucket.
+    'WQN_E2E_RATE_LIMIT_API_MAX': '10000',
 }
 os.umask(0o077)
 (local / 'e2e.env').write_text(''.join(f'export {key}={shlex.quote(value)}\n' for key, value in values.items()))
