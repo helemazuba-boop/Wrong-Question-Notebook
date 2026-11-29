@@ -38,6 +38,40 @@
       "relatedSources": []
     },
     {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/fsrs/authority-control.ts",
+      "sha256": "eb185d6bf5a33c1e289c92a7afe84e5fd05540a28bad6bd653b6b0155a9502ea",
+      "justification": "The cutover/cancel branch only selects which privileged RPC runs. The caller is the HMAC-authenticated internal operator route; the action string grants no authority and the RPC re-checks the target user's cutover state and expected projections.",
+      "expires": "2027-01-08",
+      "relatedSources": [
+        {
+          "path": "web/app/api/internal/problem-reviews/authority/route.ts",
+          "sha256": "6423798e93478cb6bc22c88ef546d2a53e5c83b97d3e5dc99a8cb67623a5a989"
+        }
+      ]
+    },
+    {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/word-scheduler-authority-control.ts",
+      "sha256": "1ddcc5559735061d74306dd706299c30dcb033adcdd2facc509cc38fdb01ffa8",
+      "justification": "The cutover/cancel branch only selects which privileged RPC runs. The caller is the HMAC-authenticated internal operator route; the action string grants no authority and the RPC re-checks the target user's cutover state and expected projections.",
+      "expires": "2027-01-08",
+      "relatedSources": [
+        {
+          "path": "web/app/api/internal/word-reviews/authority/route.ts",
+          "sha256": "c7dff347029aeb32f6bebfbd81dc72a10abd73ff151b000891c3da8fab1cad04"
+        }
+      ]
+    },
+    {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/words.ts",
+      "sha256": "4aa20c2122af913ed34f2f7afeeaf5fbd7b7c485d9c144ba5e9d482ed11ea204",
+      "justification": "The condition only decides whether to call verifySubjectOwner. That function queries subjects by id and user_id, so the presence of a user-supplied subject_id cannot bypass the ownership check; authenticated callers supply userId.",
+      "expires": "2027-01-08",
+      "relatedSources": []
+    },
+    {
       "ruleId": "java/android/websettings-javascript-enabled",
       "path": "android/app/src/main/java/cn/helema/wqn/WebViewConfig.kt",
       "sha256": "7a86354b5ca9056d91158f97c9e78d37bab54df566c3f9947e509af9d6ad789b",
