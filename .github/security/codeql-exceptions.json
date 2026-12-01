@@ -112,7 +112,7 @@
         },
         {
           "path": "web/next.config.ts",
-          "sha256": "36a2a342a35ca9113a532c6dc87dd71b21ec6d9c063da2850db1df1d455bdc12"
+          "sha256": "740a20edb7a715c4c6c7cb416193232aa17985eea7d7f054a04d6183e9bc2f87"
         }
       ]
     },
@@ -149,7 +149,7 @@
         },
         {
           "path": "web/next.config.ts",
-          "sha256": "36a2a342a35ca9113a532c6dc87dd71b21ec6d9c063da2850db1df1d455bdc12"
+          "sha256": "740a20edb7a715c4c6c7cb416193232aa17985eea7d7f054a04d6183e9bc2f87"
         }
       ]
     }
