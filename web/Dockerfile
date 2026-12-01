@@ -99,6 +99,11 @@ ENV http_proxy=${http_proxy}
 ENV https_proxy=${https_proxy}
 ENV no_proxy=${no_proxy}
 
+# Alpine 3.24 still ships openssl 3.5.9-r0, which Trivy flags for
+# CVE-2026-124709. Pull the patched package from the same release branch;
+# remove this once the node:24-alpine tag ships the fix itself.
+RUN apk upgrade --no-cache libcrypto3 libssl3
+
 # Public values are embedded in the Next.js client bundle at build time.
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY

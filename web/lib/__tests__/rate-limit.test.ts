@@ -261,6 +261,15 @@ describe('pre-configured rate limit factories', () => {
     );
   });
 
+  it('createApiRateLimit honours the E2E ceiling override', () => {
+    vi.stubEnv('WQN_E2E_RATE_LIMIT_API_MAX', '3');
+    try {
+      exhaustAndVerifyLimit(createApiRateLimit, 3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('createFileUploadRateLimit enforces the configured limit', () => {
     exhaustAndVerifyLimit(
       createFileUploadRateLimit,

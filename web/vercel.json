@@ -6,23 +6,23 @@
     },
     {
       "path": "/api/cron/project-problem-reviews",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 18 * * *"
     },
     {
       "path": "/api/cron/cleanup-qr-uploads",
-      "schedule": "17 * * * *"
+      "schedule": "20 18 * * *"
     },
     {
       "path": "/api/cron/problem-marks-annotate",
-      "schedule": "*/10 * * * *"
+      "schedule": "40 18 * * *"
     },
     {
       "path": "/api/cron/todo-reminders",
-      "schedule": "* * * * *"
+      "schedule": "0 0 * * *"
     },
     {
       "path": "/api/cron/account-data",
-      "schedule": "* * * * *"
+      "schedule": "30 0 * * *"
     }
   ]
 }
