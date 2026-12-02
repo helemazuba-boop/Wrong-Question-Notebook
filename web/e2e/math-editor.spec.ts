@@ -50,11 +50,7 @@ test('insert and edit inline and block formulas, then persist and render them af
     // Wait for hydration requests before navigating away or reloading. WebKit
     // reports interrupted fetches as page errors; Firefox can abort a document
     // navigation that races the editing tab's router.refresh stream.
-    const responses = [
-      '/api/announcement',
-      '/api/attempts',
-      `/api/problems/${problemId}`,
-    ].map(path =>
+    const responses = ['/api/announcement', '/api/attempts'].map(path =>
       target.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -65,8 +61,11 @@ test('insert and edit inline and block formulas, then persist and render them af
         );
       })
     );
-    if (reload) await target.reload();
-    else await target.goto(review);
+    // The review document loads the problem on the server.
+    const documentResponse = reload
+      ? await target.reload()
+      : await target.goto(review);
+    expect(documentResponse?.ok()).toBe(true);
     for (const response of await Promise.all(responses)) {
       expect(response.ok()).toBeTruthy();
       await response.finished();
