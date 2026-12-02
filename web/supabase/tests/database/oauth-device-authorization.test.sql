@@ -1,5 +1,7 @@
--- Run only on an isolated OAuth-migration-complete database. No pgTAP needed.
+-- Run only on an isolated OAuth-migration-complete database.
 begin;
+create extension if not exists pgtap with schema extensions;
+select plan(1);
 set local plpgsql.check_asserts = on;
 
 insert into auth.users(id) values ('f0111111-1111-4111-8111-111111111111');
@@ -105,7 +107,8 @@ begin
     where id = device_id and status = 'pending' and expires_at > clock_timestamp();
   get diagnostics count_rows = row_count;
   assert count_rows = 0, 'A consumed grant accepted another decision';
-  raise notice 'OAuth device SQL assertions passed';
 end;
 $$;
+select pass('OAuth device grants, polling and atomic token issuance assertions completed');
+select * from finish();
 rollback;
