@@ -1027,6 +1027,54 @@
     "essayType": "Extended Response"
   },
   "Statistics": {
+    "learning": {
+      "title": "Study activity",
+      "range": "Study date range",
+      "lastDays": "Last {count} days",
+      "problemReviews": "Problem self-ratings",
+      "wordReviews": "Word self-ratings",
+      "wordCount": "{count, plural, one {# distinct word} other {# distinct words}}",
+      "notesTouched": "Distinct notes",
+      "noteOpenCount": "{count, plural, one {Opened # time} other {Opened # times}}",
+      "noteCompletionCount": "{count, plural, one {Finished # time} other {Finished # times}}",
+      "calendar": "Study calendar",
+      "recordsInPeriod": "{count, plural, one {# study record} other {# study records}}",
+      "recent": "Recent study records",
+      "recordsForDate": "Study records for {date}",
+      "clearDay": "View the whole range",
+      "category": "Study content category",
+      "empty": "There are no matching study records in this range.",
+      "unavailable": "Study activity could not load. Refresh the page to try again.",
+      "unavailableItem": "Content unavailable",
+      "newest": "Back to newest records",
+      "older": "View older records",
+      "problemStatistics": "Problem statistics",
+      "kinds": {
+        "all": "All",
+        "problem": "Problems",
+        "word": "Words",
+        "note": "Notes"
+      },
+      "actions": {
+        "Again": "Again",
+        "Hard": "Hard",
+        "Good": "Good",
+        "Easy": "Easy",
+        "wrong": "Incorrect",
+        "hesitant": "Hesitated",
+        "correct": "Correct",
+        "known": "Known",
+        "unknown": "Unknown",
+        "opened": "Opened note",
+        "read_completed": "Finished note"
+      },
+      "sources": {
+        "device": "Device",
+        "web": "Web",
+        "mcp": "MCP",
+        "migration": "Historical record"
+      }
+    },
     "title": "Learning Report",
     "subtitle": "Review learning trends, practice performance, and AI analysis in one place.",
     "totalProblems": "Total Problems",

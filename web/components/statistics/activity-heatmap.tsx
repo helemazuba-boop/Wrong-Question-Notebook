@@ -2,6 +2,8 @@
 
 import { useRef, useEffect, useState } from 'react';
 import { ActivityDay } from '@/lib/types';
+import type { LearningReportKind } from '@/lib/learning-report-activity';
+import { Link } from '@/i18n/navigation';
 import {
   buildHeatmapGrid,
   getHeatmapMonthLabels,
@@ -11,6 +13,13 @@ import { useTranslations, useFormatter } from 'next-intl';
 interface ActivityHeatmapProps {
   data: ActivityDay[];
   timezone?: string;
+  navigation?: {
+    days: number;
+    first: string;
+    today: string;
+    selected: string | null;
+    kind?: LearningReportKind;
+  };
 }
 
 const CELL_SIZE = 12;
@@ -32,12 +41,25 @@ const INTENSITY_COLORS_DARK = [
   'rgba(251, 191, 36, 0.9)', // 4 — intense
 ];
 
-export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
+export function ActivityHeatmap({
+  data,
+  timezone,
+  navigation,
+}: ActivityHeatmapProps) {
   const t = useTranslations('Statistics');
   const format = useFormatter();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDark, setIsDark] = useState(false);
-  const grid = buildHeatmapGrid(data, 26, timezone);
+  const weeks = navigation
+    ? Math.ceil(
+        (navigation.days +
+          6 -
+          new Date(navigation.today + 'T12:00:00Z').getUTCDay()) /
+          7
+      )
+    : 26;
+  const grid = buildHeatmapGrid(data, weeks, timezone, navigation?.today);
+  const cellSize = navigation ? 24 : CELL_SIZE;
   const monthLabelsData = getHeatmapMonthLabels(grid);
 
   // Reconstruct month labels using locale-aware formatter
@@ -67,19 +89,24 @@ export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
   // Auto-scroll to the right (present) on mount
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+      const selected = scrollRef.current.querySelector<HTMLElement>(
+        '[aria-current="date"]'
+      );
+      scrollRef.current.scrollLeft = selected
+        ? selected.offsetLeft - scrollRef.current.offsetLeft
+        : scrollRef.current.scrollWidth;
     }
-  }, []);
+  }, [navigation?.first, navigation?.selected]);
 
   const totalActivity = data.reduce((sum, d) => sum + d.activity_count, 0);
   const colors = isDark ? INTENSITY_COLORS_DARK : INTENSITY_COLORS_LIGHT;
 
-  if (totalActivity === 0) {
+  if (totalActivity === 0 && !navigation) {
     return (
       <div className="stats-bento-card">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-medium text-gray-600 dark:text-gray-400">
-            {t('activity')}
+            {t(navigation ? 'learning.calendar' : 'activity')}
           </h3>
         </div>
         <div className="flex flex-col items-center justify-center py-6 gap-3">
@@ -114,10 +141,12 @@ export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
     <div className="stats-bento-card">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-medium text-gray-600 dark:text-gray-400">
-          {t('activity')}
+          {t(navigation ? 'learning.calendar' : 'activity')}
         </h3>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t('actionsInPeriod', { count: totalActivity })}
+          {t(navigation ? 'learning.recordsInPeriod' : 'actionsInPeriod', {
+            count: totalActivity,
+          })}
         </p>
       </div>
 
@@ -137,7 +166,7 @@ export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
               <div
                 key={i}
                 style={{
-                  height: CELL_SIZE,
+                  height: cellSize,
                   display: 'flex',
                   alignItems: 'center',
                   fontSize: 10,
@@ -169,7 +198,7 @@ export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
                   <div
                     key={weekIdx}
                     style={{
-                      width: CELL_SIZE,
+                      width: cellSize,
                       flexShrink: 0,
                       fontSize: 10,
                       lineHeight: 1,
@@ -195,29 +224,50 @@ export function ActivityHeatmap({ data, timezone }: ActivityHeatmapProps) {
                     gap: CELL_GAP,
                   }}
                 >
-                  {week.cells.map((cell, dayIdx) => (
-                    <div
-                      key={`${weekIdx}-${dayIdx}`}
-                      style={{
-                        width: CELL_SIZE,
-                        height: CELL_SIZE,
-                        borderRadius: 2,
-                        flexShrink: 0,
-                        backgroundColor:
-                          cell.intensity === -1
-                            ? 'transparent'
-                            : colors[cell.intensity] || colors[0],
-                      }}
-                      title={
-                        cell.intensity === -1
-                          ? ''
-                          : t('cellTooltip', {
-                              date: cell.date,
-                              count: cell.count,
-                            })
-                      }
-                    />
-                  ))}
+                  {week.cells.map(cell => {
+                    const visible =
+                      cell.intensity >= 0 &&
+                      (!navigation || cell.date >= navigation.first);
+                    const style = {
+                      width: cellSize,
+                      height: cellSize,
+                      borderRadius: 2,
+                      flexShrink: 0,
+                      backgroundColor: visible
+                        ? colors[cell.intensity]
+                        : 'transparent',
+                    };
+                    const title = visible
+                      ? t('cellTooltip', { date: cell.date, count: cell.count })
+                      : undefined;
+                    if (navigation && visible) {
+                      return (
+                        <Link
+                          key={cell.date}
+                          className="focus-visible:outline-2 focus-visible:outline-ring aria-[current=date]:ring-2 aria-[current=date]:ring-foreground"
+                          href={{
+                            pathname: '/statistics',
+                            query: {
+                              days: navigation.days,
+                              day: cell.date,
+                              kind: navigation.kind,
+                            },
+                            hash: 'learning-content',
+                          }}
+                          prefetch={false}
+                          aria-label={title}
+                          aria-current={
+                            navigation.selected === cell.date
+                              ? 'date'
+                              : undefined
+                          }
+                          title={title}
+                          style={style}
+                        />
+                      );
+                    }
+                    return <div key={cell.date} style={style} title={title} />;
+                  })}
                 </div>
               ))}
             </div>

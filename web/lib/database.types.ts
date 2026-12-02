@@ -5793,6 +5793,18 @@ export type Database = {
           topic_label_normalised: string;
         }[];
       };
+      get_learning_report_activity_v1: {
+        Args: {
+          p_before_at?: string;
+          p_before_id?: string;
+          p_before_kind?: string;
+          p_day?: string;
+          p_days?: number;
+          p_kind?: string;
+          p_timezone: string;
+        };
+        Returns: Json;
+      };
       get_problem_mark_annotation_context: {
         Args: { p_problem_id: string };
         Returns: Json;

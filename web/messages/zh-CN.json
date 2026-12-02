@@ -1027,6 +1027,54 @@
     "essayType": "解答题"
   },
   "Statistics": {
+    "learning": {
+      "title": "学习内容",
+      "range": "学习日期范围",
+      "lastDays": "近 {count} 天",
+      "problemReviews": "错题自评次数",
+      "wordReviews": "单词自评次数",
+      "wordCount": "涉及 {count} 个词",
+      "notesTouched": "学习涉及笔记篇数",
+      "noteOpenCount": "打开 {count} 次",
+      "noteCompletionCount": "读完 {count} 次",
+      "calendar": "学习日历",
+      "recordsInPeriod": "{count} 条学习记录",
+      "recent": "最近学习记录",
+      "recordsForDate": "{date}的学习记录",
+      "clearDay": "查看整个区间",
+      "category": "学习内容类别",
+      "empty": "当前范围内没有这类学习记录。",
+      "unavailable": "暂时无法加载学习内容，请刷新页面重试。",
+      "unavailableItem": "内容已不可查看",
+      "newest": "返回最新记录",
+      "older": "查看更早记录",
+      "problemStatistics": "错题统计",
+      "kinds": {
+        "all": "全部",
+        "problem": "错题",
+        "word": "单词",
+        "note": "笔记"
+      },
+      "actions": {
+        "Again": "重来",
+        "Hard": "困难",
+        "Good": "良好",
+        "Easy": "轻松",
+        "wrong": "答错",
+        "hesitant": "犹豫",
+        "correct": "答对",
+        "known": "认识",
+        "unknown": "不认识",
+        "opened": "打开笔记",
+        "read_completed": "读完笔记"
+      },
+      "sources": {
+        "device": "设备",
+        "web": "Web",
+        "mcp": "MCP",
+        "migration": "历史记录"
+      }
+    },
     "title": "学习报告",
     "subtitle": "汇总学习趋势、复习表现和 AI 分析。",
     "totalProblems": "题目总数",
