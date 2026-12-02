@@ -90,18 +90,18 @@ export async function LearningContent({
         </nav>
       </div>
 
-      <dl className="stats-bento-card grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <dl className="stats-bento-card grid grid-cols-3 gap-3 sm:gap-5">
         <div>
           <dt className="text-sm text-muted-foreground">
             {t('problemReviews')}
           </dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">
+          <dd className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
             {format.number(data.totals.problem_reviews)}
           </dd>
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">{t('wordReviews')}</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">
+          <dd className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
             {format.number(data.totals.word_reviews)}
           </dd>
           <dd className="text-xs text-muted-foreground">
@@ -110,7 +110,7 @@ export async function LearningContent({
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">{t('notesTouched')}</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">
+          <dd className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
             {format.number(data.totals.notes)}
           </dd>
           <dd className="text-xs text-muted-foreground">
@@ -126,138 +126,140 @@ export async function LearningContent({
         </div>
       </dl>
 
-      <ActivityHeatmap
-        data={data.days.map(value => ({
-          activity_date: value.day,
-          activity_count: value.total,
-        }))}
-        timezone={timezone}
-        navigation={{
-          days,
-          first: data.first_day,
-          today: data.today,
-          selected: data.selected_day,
-          kind,
-        }}
-      />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <ActivityHeatmap
+          data={data.days.map(value => ({
+            activity_date: value.day,
+            activity_count: value.total,
+          }))}
+          timezone={timezone}
+          navigation={{
+            days,
+            first: data.first_day,
+            today: data.today,
+            selected: data.selected_day,
+            kind,
+          }}
+        />
 
-      <div className="stats-bento-card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold">
-            {day
-              ? t('recordsForDate', {
-                  date: format.dateTime(new Date(day + 'T12:00:00Z'), {
-                    dateStyle: 'medium',
-                    timeZone: 'UTC',
-                  }),
-                })
-              : t('recent')}
-          </h4>
-          {day && (
-            <Link
-              className="text-sm text-muted-foreground underline"
-              href={activityHref({ days, kind })}
-            >
-              {t('clearDay')}
-            </Link>
-          )}
-        </div>
-        <nav className="mt-2 flex flex-wrap gap-1" aria-label={t('category')}>
-          {[undefined, ...learningReportKinds].map(category => (
-            <Link
-              key={category ?? 'all'}
-              className={periodControls}
-              href={activityHref({ days, day, kind: category })}
-              aria-current={kind === category ? true : undefined}
-              prefetch={false}
-            >
-              {t(`kinds.${category ?? 'all'}`)}
-            </Link>
-          ))}
-        </nav>
+        <div className="stats-bento-card">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold">
+              {day
+                ? t('recordsForDate', {
+                    date: format.dateTime(new Date(day + 'T12:00:00Z'), {
+                      dateStyle: 'medium',
+                      timeZone: 'UTC',
+                    }),
+                  })
+                : t('recent')}
+            </h4>
+            {day && (
+              <Link
+                className="text-sm text-muted-foreground underline"
+                href={activityHref({ days, kind })}
+              >
+                {t('clearDay')}
+              </Link>
+            )}
+          </div>
+          <nav className="mt-2 flex flex-wrap gap-1" aria-label={t('category')}>
+            {[undefined, ...learningReportKinds].map(category => (
+              <Link
+                key={category ?? 'all'}
+                className={periodControls}
+                href={activityHref({ days, day, kind: category })}
+                aria-current={kind === category ? true : undefined}
+                prefetch={false}
+              >
+                {t(`kinds.${category ?? 'all'}`)}
+              </Link>
+            ))}
+          </nav>
 
-        {entries.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">{t('empty')}</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-border">
-            {entries.map(entry => {
-              const href = getContentHref(entry);
-              const title = entry.title ?? t('unavailableItem');
-              return (
-                <li
-                  key={`${entry.kind}:${entry.id}`}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-xs text-muted-foreground">
-                        {t(`kinds.${entry.kind}`)}
-                      </span>
-                      {href ? (
-                        <Link
-                          href={href}
-                          className="break-words text-sm font-medium hover:underline"
-                          prefetch={false}
-                        >
-                          {title}
-                        </Link>
-                      ) : (
-                        <span className="break-words text-sm font-medium">
-                          {title}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t(`actions.${entry.action}`)}
-                      {entry.source !== 'unknown' && (
-                        <>
-                          {' '}
-                          <span aria-hidden="true">·</span>{' '}
-                          {t(`sources.${entry.source}`)}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <time
-                    className="text-xs tabular-nums text-muted-foreground"
-                    dateTime={entry.happened_at}
+          {entries.length === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">{t('empty')}</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {entries.map(entry => {
+                const href = getContentHref(entry);
+                const title = entry.title ?? t('unavailableItem');
+                return (
+                  <li
+                    key={`${entry.kind}:${entry.id}`}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
                   >
-                    {format.dateTime(new Date(entry.happened_at), {
-                      ...(day ? {} : { month: 'short', day: 'numeric' }),
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      timeZone: timezone,
-                    })}
-                  </time>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <div className="flex flex-wrap gap-4 text-sm">
-          {paged && (
-            <Link
-              className="font-medium underline"
-              href={activityHref({ days, day, kind })}
-            >
-              {t('newest')}
-            </Link>
-          )}
-          {next && (
-            <Link
-              className="font-medium underline"
-              href={activityHref({
-                days,
-                day,
-                kind,
-                before: [next.happened_at, next.kind, next.id].join('~'),
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-xs text-muted-foreground">
+                          {t(`kinds.${entry.kind}`)}
+                        </span>
+                        {href ? (
+                          <Link
+                            href={href}
+                            className="break-words text-sm font-medium hover:underline"
+                            prefetch={false}
+                          >
+                            {title}
+                          </Link>
+                        ) : (
+                          <span className="break-words text-sm font-medium">
+                            {title}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {t(`actions.${entry.action}`)}
+                        {entry.source !== 'unknown' && (
+                          <>
+                            {' '}
+                            <span aria-hidden="true">·</span>{' '}
+                            {t(`sources.${entry.source}`)}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <time
+                      className="text-xs tabular-nums text-muted-foreground"
+                      dateTime={entry.happened_at}
+                    >
+                      {format.dateTime(new Date(entry.happened_at), {
+                        ...(day ? {} : { month: 'short', day: 'numeric' }),
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        timeZone: timezone,
+                      })}
+                    </time>
+                  </li>
+                );
               })}
-              prefetch={false}
-            >
-              {t('older')}
-            </Link>
+            </ul>
           )}
+
+          <div className="flex flex-wrap gap-4 text-sm">
+            {paged && (
+              <Link
+                className="font-medium underline"
+                href={activityHref({ days, day, kind })}
+              >
+                {t('newest')}
+              </Link>
+            )}
+            {next && (
+              <Link
+                className="font-medium underline"
+                href={activityHref({
+                  days,
+                  day,
+                  kind,
+                  before: [next.happened_at, next.kind, next.id].join('~'),
+                })}
+                prefetch={false}
+              >
+                {t('older')}
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </section>
