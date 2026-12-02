@@ -22,6 +22,14 @@
       "relatedSources": []
     },
     {
+      "ruleId": "js/insufficient-password-hash",
+      "path": "web/lib/mcp/v2-tools.ts",
+      "sha256": "654e03e55ebb3a8a014515c22a81733e7e2a340fb7bd75ee1d9b10e644a020fa",
+      "justification": "This SHA-256 builds a deterministic UUID-style idempotency key from the user id and request id; it is not a password or bearer credential, and no secret is stored or compared.",
+      "expires": "2027-01-08",
+      "relatedSources": []
+    },
+    {
       "ruleId": "js/user-controlled-bypass",
       "path": "web/app/[locale]/auth/confirm/route.ts",
       "sha256": "b9b4afb4cbc68825ad13e403a42cc660302507f533c4db57a70ed33b4c46ed02",
@@ -34,6 +42,40 @@
       "path": "web/app/auth/callback/route.ts",
       "sha256": "781486b182875e31bd36a4e221a2e87cf28a5fbd6f478695578d2c8ddcbae51c",
       "justification": "Conditions select PKCE versus OTP. exchangeCodeForSession or verifyOtp validates the secret before returning a session; failure returns an error redirect.",
+      "expires": "2027-01-08",
+      "relatedSources": []
+    },
+    {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/fsrs/authority-control.ts",
+      "sha256": "eb185d6bf5a33c1e289c92a7afe84e5fd05540a28bad6bd653b6b0155a9502ea",
+      "justification": "The cutover/cancel branch only selects which privileged RPC runs. The caller is the HMAC-authenticated internal operator route; the action string grants no authority and the RPC re-checks the target user's cutover state and expected projections.",
+      "expires": "2027-01-08",
+      "relatedSources": [
+        {
+          "path": "web/app/api/internal/problem-reviews/authority/route.ts",
+          "sha256": "6423798e93478cb6bc22c88ef546d2a53e5c83b97d3e5dc99a8cb67623a5a989"
+        }
+      ]
+    },
+    {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/word-scheduler-authority-control.ts",
+      "sha256": "1ddcc5559735061d74306dd706299c30dcb033adcdd2facc509cc38fdb01ffa8",
+      "justification": "The cutover/cancel branch only selects which privileged RPC runs. The caller is the HMAC-authenticated internal operator route; the action string grants no authority and the RPC re-checks the target user's cutover state and expected projections.",
+      "expires": "2027-01-08",
+      "relatedSources": [
+        {
+          "path": "web/app/api/internal/word-reviews/authority/route.ts",
+          "sha256": "c7dff347029aeb32f6bebfbd81dc72a10abd73ff151b000891c3da8fab1cad04"
+        }
+      ]
+    },
+    {
+      "ruleId": "js/user-controlled-bypass",
+      "path": "web/lib/words.ts",
+      "sha256": "4aa20c2122af913ed34f2f7afeeaf5fbd7b7c485d9c144ba5e9d482ed11ea204",
+      "justification": "The condition only decides whether to call verifySubjectOwner. That function queries subjects by id and user_id, so the presence of a user-supplied subject_id cannot bypass the ownership check; authenticated callers supply userId.",
       "expires": "2027-01-08",
       "relatedSources": []
     },
@@ -70,7 +112,7 @@
         },
         {
           "path": "web/next.config.ts",
-          "sha256": "36a2a342a35ca9113a532c6dc87dd71b21ec6d9c063da2850db1df1d455bdc12"
+          "sha256": "740a20edb7a715c4c6c7cb416193232aa17985eea7d7f054a04d6183e9bc2f87"
         }
       ]
     },
@@ -107,7 +149,7 @@
         },
         {
           "path": "web/next.config.ts",
-          "sha256": "36a2a342a35ca9113a532c6dc87dd71b21ec6d9c063da2850db1df1d455bdc12"
+          "sha256": "740a20edb7a715c4c6c7cb416193232aa17985eea7d7f054a04d6183e9bc2f87"
         }
       ]
     }
