@@ -193,19 +193,22 @@ export function stdModelResult(
       return {
         ok: true,
         display: result.display,
-        data: page(
-          data.todos.map((todo: JsonObject) => ({
-            id: todo.id,
-            title: todo.title,
-            status: todo.status,
-            priority: todo.priority,
-            description: todo.description,
-            due_at: todo.due_at,
-            reminder_at: todo.reminder_at,
-            due_local: localTimestamp(todo.due_at, time),
-            reminder_local: localTimestamp(todo.reminder_at, time),
-          }))
-        ),
+        data: {
+          local_date: localTimestamp(time.now, time)?.slice(0, 10),
+          ...page(
+            data.todos.map((todo: JsonObject) => ({
+              id: todo.id,
+              title: todo.title,
+              status: todo.status,
+              priority: todo.priority,
+              description: todo.description,
+              due_at: todo.due_at,
+              reminder_at: todo.reminder_at,
+              due_local: localTimestamp(todo.due_at, time),
+              reminder_local: localTimestamp(todo.reminder_at, time),
+            }))
+          ),
+        },
       };
     case 'create_notebook_note':
       return {

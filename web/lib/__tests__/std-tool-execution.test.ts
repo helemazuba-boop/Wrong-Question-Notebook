@@ -362,3 +362,30 @@ it('rejects an unspecified reminder clock before confirmation and respects devic
   expect(JSON.stringify(confirm.mock.calls)).not.toContain('提醒：');
   expect(write).not.toHaveBeenCalled();
 });
+
+it('provides the local date with Todo lists so the model can answer date-relative queries', () => {
+  const { disclosure } = buildStdTools({
+    ...ctx,
+    timeContext: { ...time, now: '2026-12-02T16:01:00Z' },
+  });
+  expect(
+    disclosure.modelResult('list_todos', {
+      ok: true,
+      display: '已读取待办',
+      data: {
+        todos: [
+          {
+            id: 'todo',
+            title: '复习',
+            due_at: '2026-12-03T12:00:00Z',
+          },
+        ],
+      },
+    })
+  ).toMatchObject({
+    data: {
+      local_date: '2026-12-03',
+      items: [{ due_local: '2026-12-03 20:00' }],
+    },
+  });
+});
