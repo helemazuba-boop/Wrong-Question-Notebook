@@ -5,8 +5,12 @@ const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 if (!['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname))
   throw new Error('Account lifecycle tests require the owned local Supabase');
 const result = spawnSync(
-  'npm',
-  ['test', '--', 'lib/__tests__/account-data-database.test.ts'],
+  process.execPath,
+  [
+    'node_modules/vitest/vitest.mjs',
+    'run',
+    'lib/__tests__/account-data-database.test.ts',
+  ],
   {
     cwd: fileURLToPath(new URL('../../', import.meta.url)),
     stdio: 'inherit',

@@ -234,9 +234,26 @@ type KeyGenerator = (req: NextRequest) => string;
  * - Auth: Authentication attempts (5 req/15min, always IP-based)
  * - Problem Creation: Creating problems (50 req/hour)
  */
+/**
+ * The browser E2E matrix signs every spec in as one shared account, so the
+ * whole serial run consumes a single per-user API bucket and later specs fail
+ * with 429. The CI harness raises the ceiling through
+ * WQN_E2E_RATE_LIMIT_API_MAX on the isolated Supabase test origin.
+ */
+function apiRateLimitMaxRequests(): number {
+  const override = Number(process.env.WQN_E2E_RATE_LIMIT_API_MAX);
+  return process.env.NEXT_PUBLIC_SUPABASE_URL ===
+    'https://supabase.e2e.test:8444' &&
+    Number.isInteger(override) &&
+    override > 0
+    ? override
+    : RATE_LIMIT_CONSTANTS.CONFIGURATIONS.api.maxRequests;
+}
+
 export const createApiRateLimit = (keyGenerator?: KeyGenerator) =>
   createRateLimit({
     ...RATE_LIMIT_CONSTANTS.CONFIGURATIONS.api,
+    maxRequests: apiRateLimitMaxRequests(),
     namespace: 'api',
     keyGenerator,
   });

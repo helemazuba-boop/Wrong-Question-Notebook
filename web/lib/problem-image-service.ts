@@ -55,11 +55,9 @@ export async function deriveProblemImageAssets(
       } catch (error) {
         // PDFs mislabeled as images, unreadable photos, transient storage
         // errors: keep the original-only asset and move on.
-        const detail =
-          error instanceof EinkDerivationError
-            ? `${error.code}: ${error.message}`
-            : error;
-        console.warn(`[eink] derivation skipped for ${asset.path}:`, detail);
+        const reason =
+          error instanceof EinkDerivationError ? error.code : 'unexpected';
+        console.warn('[eink] derivation skipped', { reason });
         return asset;
       }
     })

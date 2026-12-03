@@ -59,6 +59,9 @@ RUN --mount=type=secret,id=next_server_actions_encryption_key,required=true \
 # ============================================================
 FROM ${BASE_NODE_IMAGE} AS runner
 
+# Apply Alpine security fixes for BusyBox and OpenSSL ahead of the base tag.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
+
 # Public values are embedded in the Next.js client bundle at build time.
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY
