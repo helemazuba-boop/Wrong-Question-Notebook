@@ -216,7 +216,9 @@ def preflight(req):
             raise ValueError("Retired remote ENV path")
         before = read_file(path)
         changed_file = before != env_bytes(spec["env"])
-        replace = bool(changes or not old or old["Image"] != img["Id"])
+        replace = bool(
+            changes or not old or not old["State"]["Running"] or old["Image"] != img["Id"]
+        )
         if release:
             # Explicit port/network changes in a full release are configuration changes too.
             desired = create_config(svc, spec, old, img, True)["HostConfig"]

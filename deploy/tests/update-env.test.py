@@ -288,6 +288,17 @@ class TransactionTests(unittest.TestCase):
         self.assertIn("port mapping", " ".join(remote.run(self.req)["blocked"]))
         self.assertFalse(self.calls)
 
+    def test_full_release_recovers_stopped_target_with_same_image(self):
+        self.req["release"] = True
+        for service, spec in self.req["specs"].items():
+            spec["image"] = "image-" + service
+        self.containers["old-app"]["State"]["Running"] = False
+        self.apply()
+        self.assertEqual(
+            [call for call in self.calls if call[0] == "create"], [("create", "app")]
+        )
+        self.assertTrue(self.container("app")["State"]["Running"])
+
     def test_release_uses_new_images_once(self):
         self.req["release"] = True
         for s in self.req["services"]:
