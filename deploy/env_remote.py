@@ -225,6 +225,14 @@ def preflight(req):
                     old["HostConfig"].get(k) != desired[k]
                     for k in ("PortBindings", "NetworkMode")
                 )
+        if svc == "realtime":
+            host = desired if release else old["HostConfig"]
+            bindings = host.get("PortBindings") or {}
+            port = want.get("WQN_FLASH_PROXY_PORT") or "8080"
+            if bindings and f"{port}/tcp" not in bindings:
+                blocks.append("Realtime listen port must match the Docker container-side port mapping")
+            if bindings and want.get("WQN_FLASH_PROXY_BIND") in ("127.0.0.1", "::1", "localhost"):
+                blocks.append("Realtime with a published port must listen on a container network interface")
         visible = {
             k: [actual.get(k), want.get(k)]
             for k in changes

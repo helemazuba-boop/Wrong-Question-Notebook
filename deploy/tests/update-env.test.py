@@ -136,7 +136,7 @@ class TransactionTests(unittest.TestCase):
             spec.update(
                 name=svc,
                 file=".env." + svc,
-                port="127.0.0.1:3333:3000",
+                port="127.0.0.1:3333:3000" if svc == "app" else "127.0.0.1:8888:8080",
                 network="suite",
                 image=None,
             )
@@ -272,6 +272,11 @@ class TransactionTests(unittest.TestCase):
             "SITE_URL=https://stale.invalid"
         )
         self.assertIn("SITE_URL", " ".join(remote.run(self.req)["blocked"]))
+        self.assertFalse(self.calls)
+
+    def test_realtime_hot_update_preserves_existing_port_mapping(self):
+        self.req["specs"]["realtime"]["env"]["WQN_FLASH_PROXY_PORT"] = "8081"
+        self.assertIn("port mapping", " ".join(remote.run(self.req)["blocked"]))
         self.assertFalse(self.calls)
 
     def test_release_uses_new_images_once(self):
