@@ -21,6 +21,7 @@ published image can. supabase-push.sh renders the menu this way.
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -210,14 +211,11 @@ def resolve(rows, picks: str) -> int:
 
 
 def env_source():
-    """A tree holding the gitignored .env.production, for injection."""
-    for root in worktree_roots():
-        if (root / ENV_FILE).is_file():
-            return root
-    return None
+    path = main_root() / ENV_FILE
+    return path.parent.parent if path.is_file() else None
 
 
-def plan(root: Path, migrations: bool = False) -> int:
+def plan(root: Path, migrations: bool = False, override: str = "") -> int:
     """Describe what a release from this tree would publish."""
     if not (root / MARKER).is_file():
         print("not a WQN web tree: %s" % root, file=sys.stderr)
@@ -233,14 +231,17 @@ def plan(root: Path, migrations: bool = False) -> int:
         print("  dirty:   clean")
     if migrations:
         print("  env:     always %s" % shorten(main_root() / ENV_FILE))
-    elif (root / ENV_FILE).is_file():
-        print("  env:     %s present" % ENV_FILE)
     else:
-        source = env_source()
-        if source:
-            print("  env:     MISSING -- will be copied from %s" % shorten(source / ENV_FILE))
-        else:
-            print("  env:     MISSING and no tree has one -- the release will fail")
+        from release_config import env_path
+        try:
+            source = env_path(override)
+        except OSError as exc:
+            print("Configuration source unavailable: %s" % exc, file=sys.stderr)
+            return 2
+        print("  ENV source (%s): %s" % ("explicit" if override else "main worktree", source))
+        if not (root / "deploy/env_update.py").is_file() or not (root / "deploy/release_config.py").is_file():
+            print("Selected tree predates standalone release; integrate the release scripts first.", file=sys.stderr)
+            return 2
     if migrations:
         baseline = migration_names(main_root())
         here = migration_names(root)
@@ -273,7 +274,18 @@ def main() -> int:
         action="store_true",
         help="compare Supabase migrations against the main worktree",
     )
+    parser.add_argument("--normalize", metavar="DIR")
+    parser.add_argument("--launch", metavar="DIR")
+    parser.add_argument("--env-file", default=os.environ.get("WQN_ENV_FILE", ""))
+    parser.add_argument("--skip-realtime", action="store_true")
     args = parser.parse_args()
+    if args.normalize:
+        from release_config import local_path
+        tree = local_path(args.normalize).resolve()
+        if not (tree / MARKER).is_file():
+            raise SystemExit("Not a WQN web tree: %s" % tree)
+        print(tree)
+        return 0
     if args.repo_root:
         print(REPO_ROOT)
         return 0
@@ -284,7 +296,18 @@ def main() -> int:
         print(source / ENV_FILE)
         return 0
     if args.plan:
-        return plan(Path(args.plan), args.migrations)
+        return plan(Path(args.plan), args.migrations, args.env_file)
+    if args.launch:
+        root = Path(args.launch).resolve()
+        if plan(root, override=args.env_file):
+            return 2
+        cmd = ["bash", str(root / "deploy/release.sh")]
+        if args.env_file:
+            cmd.extend(["--env-file", args.env_file])
+        if args.skip_realtime:
+            cmd.append("--skip-realtime")
+        sys.stdout.flush()
+        os.execvp(cmd[0], cmd)
     rows = collect()
     if args.resolve:
         return resolve(rows, args.resolve)
