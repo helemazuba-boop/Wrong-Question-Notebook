@@ -44,6 +44,28 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('shared deployment model selector', () => {
+  it('consumes the unified model and optional variant', () => {
+    delete process.env.WQN_OPENCODE_PROVIDER_ID;
+    delete process.env.WQN_OPENCODE_MODEL_ID;
+    vi.stubEnv('WQN_OPENCODE_MODEL', 'stepfun/step-3.7-flash#low');
+    const binding = resolveOpenCodeBinding('user-1');
+    expect(binding).toMatchObject({
+      providerId: 'stepfun',
+      modelId: 'step-3.7-flash',
+      variant: 'low',
+    });
+  });
+
+  it('rejects fallback on a source version without a fallback executor', () => {
+    vi.stubEnv('WQN_OPENCODE_FALLBACK_ENABLED', 'true');
+    expect(() => resolveOpenCodeBinding('user-1')).toThrow(
+      'requires a newer App for OpenCode fallback'
+    );
+  });
 });
 
 describe('OpenCode Agent gateway', () => {

@@ -53,6 +53,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           secret-envs: next_server_actions_encryption_key=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
           build-args: |
+            WQN_BUILD_SECRET_VERSION=${{ github.run_id }}-${{ github.run_attempt }}
             NEXT_PUBLIC_SUPABASE_URL=https://ci.invalid
             NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY=sb_publishable_ci_placeholder
             WQN_SUPABASE_EXPECTED_HOST=ci.invalid

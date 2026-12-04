@@ -4,14 +4,8 @@
 # All state is stored in the separately deployed self-hosted Supabase stack.
 # This compose project does not start its own database.
 #
-# Usage:
-#   cp .env.production.template .env.production
-#   # Edit .env.production with your real values
-#   docker compose -f docker-compose.yml up -d
-#
-# Or with env file override:
-#   docker compose -f docker-compose.yml --env-file .env.production up -d
-# ============================================================
+# Render private inputs with deploy/update-env.sh --render-compose as described
+# in deploy/DEPLOY.md. Build and runtime configuration derive from that source.
 
 services:
   # ============================================================
@@ -21,77 +15,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY}
-        WQN_SUPABASE_EXPECTED_HOST: ${WQN_SUPABASE_EXPECTED_HOST:-data.helema.cn}
-        WQN_ALLOW_HTTP_SUPABASE_ORIGIN: ${WQN_ALLOW_HTTP_SUPABASE_ORIGIN:-}
-        SITE_URL: ${SITE_URL:-https://wqn.helema.cn}
       secrets:
         - next_server_actions_encryption_key
     image: ${IMAGE_WQN:-${IMAGE}}
     restart: unless-stopped
     ports:
       - '${PORT:-3000}:3000'
-    environment:
-      NODE_ENV: production
-      NEXT_TELEMETRY_DISABLED: '1'
-      PORT: '3000'
-      HOSTNAME: '0.0.0.0'
-      # Supabase — injected from .env.production
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY}
-      WQN_SUPABASE_EXPECTED_HOST: ${WQN_SUPABASE_EXPECTED_HOST:-data.helema.cn}
-      WQN_ALLOW_HTTP_SUPABASE_ORIGIN: ${WQN_ALLOW_HTTP_SUPABASE_ORIGIN:-}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://wqn.helema.cn}
-      SITE_URL: ${SITE_URL:-https://wqn.helema.cn}
-      CRON_SECRET: ${CRON_SECRET:-}
-      # Web AI providers
-      AI_PROVIDER: ${AI_PROVIDER:-google}
-      AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-}
-      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_MODEL_EXTRACTION: ${AI_MODEL_EXTRACTION:-gemini-2.5-flash}
-      AI_MODEL_CATEGORISATION: ${AI_MODEL_CATEGORISATION:-gemini-2.5-flash}
-      AI_MODEL_DIGEST: ${AI_MODEL_DIGEST:-gemini-3-flash-preview}
-      # ESP32 Voice AI
-      WQN_ESP32_AI_ASR_PROVIDER: ${WQN_ESP32_AI_ASR_PROVIDER:-dashscope}
-      WQN_ESP32_AI_ASR_FALLBACK_PROVIDER: ${WQN_ESP32_AI_ASR_FALLBACK_PROVIDER:-none}
-      WQN_ESP32_AI_CHAT_PROVIDER: ${WQN_ESP32_AI_CHAT_PROVIDER:-dashscope}
-      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
-      NVIDIA_API_KEY: ${NVIDIA_API_KEY}
-      DASHSCOPE_CHAT_API_KEY: ${DASHSCOPE_CHAT_API_KEY:-}
-      DASHSCOPE_CHAT_API_KEY_STD: ${DASHSCOPE_CHAT_API_KEY_STD:-}
-      DASHSCOPE_CHAT_API_KEY_PRO: ${DASHSCOPE_CHAT_API_KEY_PRO:-}
-      DASHSCOPE_OPENAI_BASE_URL: ${DASHSCOPE_OPENAI_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
-      DASHSCOPE_OPENAI_BASE_URL_STD: ${DASHSCOPE_OPENAI_BASE_URL_STD:-}
-      DASHSCOPE_OPENAI_BASE_URL_PRO: ${DASHSCOPE_OPENAI_BASE_URL_PRO:-}
-      DASHSCOPE_ASR_MODEL: ${DASHSCOPE_ASR_MODEL:-paraformer-v2}
-      DASHSCOPE_ASR_TASK_URL: ${DASHSCOPE_ASR_TASK_URL:-https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription}
-      DASHSCOPE_TASK_STATUS_BASE_URL: ${DASHSCOPE_TASK_STATUS_BASE_URL:-https://dashscope.aliyuncs.com/api/v1/tasks}
-      DASHSCOPE_ASR_LANGUAGE_HINTS: ${DASHSCOPE_ASR_LANGUAGE_HINTS:-zh,en}
-      DASHSCOPE_ASR_POLL_INTERVAL_MS: ${DASHSCOPE_ASR_POLL_INTERVAL_MS:-800}
-      DASHSCOPE_ASR_POLL_ATTEMPTS: ${DASHSCOPE_ASR_POLL_ATTEMPTS:-45}
-      DASHSCOPE_CHAT_MODEL: ${DASHSCOPE_CHAT_MODEL:-qwen-plus}
-      DASHSCOPE_CHAT_MODEL_STD: ${DASHSCOPE_CHAT_MODEL_STD:-qwen-plus}
-      DASHSCOPE_CHAT_MODEL_PRO: ${DASHSCOPE_CHAT_MODEL_PRO:-qwen-max}
-      STEPFUN_API_KEY: ${STEPFUN_API_KEY:-}
-      STEPFUN_ASR_URL: ${STEPFUN_ASR_URL:-https://api.stepfun.com/v1/audio/asr/sse}
-      STEPFUN_ASR_MODEL: ${STEPFUN_ASR_MODEL:-stepaudio-2.5-asr}
-      STEPFUN_ASR_LANGUAGE: ${STEPFUN_ASR_LANGUAGE:-zh}
-      STEPFUN_ASR_HOTWORDS: ${STEPFUN_ASR_HOTWORDS:-}
-      STEPFUN_ASR_ENABLE_ITN: ${STEPFUN_ASR_ENABLE_ITN:-true}
-      WQN_ESP32_AI_SYSTEM_PROMPT: ${WQN_ESP32_AI_SYSTEM_PROMPT:-}
-      WQN_ESP32_AI_PROVIDER_TIMEOUT_MS: ${WQN_ESP32_AI_PROVIDER_TIMEOUT_MS:-60000}
-      WQN_ESP32_AI_PUBLIC_BASE_URL: ${WQN_ESP32_AI_PUBLIC_BASE_URL:-}
-      WQN_ESP32_AI_AUDIO_URL_SECRET: ${WQN_ESP32_AI_AUDIO_URL_SECRET:-}
-      WQN_ESP32_AI_AUDIO_TMP_DIR: ${WQN_ESP32_AI_AUDIO_TMP_DIR:-/tmp/wqn-esp32-ai-audio}
-      WQN_ESP32_AI_AUDIO_URL_TTL_MS: ${WQN_ESP32_AI_AUDIO_URL_TTL_MS:-300000}
-      WQN_REALTIME_PROXY_SECRET: ${WQN_REALTIME_PROXY_SECRET}
-      WQN_INTERNAL_API_ALLOWED_HOST: ${WQN_INTERNAL_API_ALLOWED_HOST:-wqn:3000}
-      SENTRY_DSN: ${SENTRY_DSN:-}
+    env_file:
+      - path: ${WQN_COMPOSE_ENV_DIR:?render private Compose inputs}/app.env
+        format: raw
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/api/health']
       interval: 30s
@@ -116,28 +48,11 @@ services:
       - '8080'
     networks:
       - default
-    environment:
-      NODE_ENV: production
-      # Supabase (for Bearer-token device lookup)
-      SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      WQN_SUPABASE_EXPECTED_HOST: ${WQN_SUPABASE_EXPECTED_HOST:-data.helema.cn}
-      WQN_ALLOW_HTTP_SUPABASE_ORIGIN: ${WQN_ALLOW_HTTP_SUPABASE_ORIGIN:-}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
-      # StepFun upstream
-      STEP_API_KEY: ${STEP_API_KEY}
-      STEP_TTS_REALTIME_URL: ${STEP_TTS_REALTIME_URL:-wss://api.stepfun.ai/v1/realtime/audio}
-      STEP_TTS_MODEL: ${STEP_TTS_MODEL:-stepaudio-2.5-realtime}
-      # Internal auth to call wqn-app's execute-tool endpoint
-      WQN_REALTIME_PROXY_SECRET: ${WQN_REALTIME_PROXY_SECRET}
-      WQN_INTERNAL_API_BASE: ${WQN_INTERNAL_API_BASE:-http://wqn:3000}
-      WQN_INTERNAL_API_ALLOWED_HOST: ${WQN_INTERNAL_API_ALLOWED_HOST:-wqn:3000}
-      WQN_FLASH_PROXY_BIND: '0.0.0.0'
-      WQN_FLASH_PROXY_PORT: '8080'
-      WQN_FLASH_ALLOWED_VOICES: ${WQN_FLASH_ALLOWED_VOICES:-qingchunshaonv,cixingnansheng}
-      WQN_AI_REALTIME_ENABLED: ${WQN_AI_REALTIME_ENABLED:-true}
-      LOG_LEVEL: info
+    env_file:
+      - path: ${WQN_COMPOSE_ENV_DIR:?render private Compose inputs}/realtime.env
+        format: raw
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/health || exit 1']
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
       interval: 30s
       timeout: 3s
       retries: 3
@@ -147,4 +62,4 @@ services:
 
 secrets:
   next_server_actions_encryption_key:
-    environment: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+    file: ${WQN_COMPOSE_ENV_DIR:?render private Compose inputs}/actions.key

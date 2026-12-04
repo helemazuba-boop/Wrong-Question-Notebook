@@ -1,4 +1,5 @@
 import 'server-only';
+import { parseOpenCodeModel } from '@/lib/opencode-agent-policy';
 
 // Type-only: the gateway produces the values, the relay consumes them, and the
 // edge stays type-checked in both directions without either module importing
@@ -180,6 +181,7 @@ export interface OpenCodeAgentBinding {
   agent?: string;
   providerId?: string;
   modelId?: string;
+  variant?: string;
 }
 
 export class OpenCodeGatewayError extends Error {
@@ -211,6 +213,8 @@ type RawBinding = Partial<{
   username: string;
   password: string;
   agent: string;
+  model: string;
+  fallbackEnabled: boolean;
   providerId: string;
   modelId: string;
 }>;
@@ -224,14 +228,23 @@ function normalizeBinding(raw: RawBinding): OpenCodeAgentBinding | null {
   const baseUrl = (raw.baseUrl || '').trim().replace(/\/+$/, '');
   const directory = normalizeDirectory(raw.directory || '');
   if (!/^https?:\/\//i.test(baseUrl) || !directory) return null;
+  if (raw.fallbackEnabled) {
+    throw new OpenCodeGatewayError(
+      'disabled',
+      'This source revision requires a newer App for OpenCode fallback',
+      503
+    );
+  }
+  const model = raw.model ? parseOpenCodeModel(raw.model) : undefined;
   return {
     baseUrl,
     directory,
     username: (raw.username || 'opencode').trim() || 'opencode',
     password: raw.password || '',
     agent: raw.agent?.trim() || undefined,
-    providerId: raw.providerId?.trim() || undefined,
-    modelId: raw.modelId?.trim() || undefined,
+    providerId: model?.providerID || raw.providerId?.trim() || undefined,
+    modelId: model?.id || raw.modelId?.trim() || undefined,
+    ...(model?.variant ? { variant: model.variant } : {}),
   };
 }
 
@@ -289,6 +302,10 @@ export function resolveOpenCodeBinding(userId: string): OpenCodeAgentBinding {
     username: process.env.WQN_OPENCODE_SERVER_USERNAME,
     password: process.env.WQN_OPENCODE_SERVER_PASSWORD,
     agent: process.env.WQN_OPENCODE_AGENT,
+    model: process.env.WQN_OPENCODE_MODEL,
+    fallbackEnabled:
+      process.env.WQN_OPENCODE_FALLBACK_ENABLED?.trim().toLowerCase() ===
+      'true',
     providerId: process.env.WQN_OPENCODE_PROVIDER_ID,
     modelId: process.env.WQN_OPENCODE_MODEL_ID,
   });
@@ -595,7 +612,11 @@ export async function createOpenCodeSession(
   // creation: POST /api/session/:id/prompt only accepts `text` + `delivery`.
   if (binding.agent) body.agent = binding.agent;
   if (binding.providerId && binding.modelId) {
-    body.model = { id: binding.modelId, providerID: binding.providerId };
+    body.model = {
+      id: binding.modelId,
+      providerID: binding.providerId,
+      ...(binding.variant ? { variant: binding.variant } : {}),
+    };
   }
   const response = await fetchUpstream(binding, '/api/session', {
     method: 'POST',

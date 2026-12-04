@@ -15,24 +15,32 @@ setlocal EnableExtensions EnableDelayedExpansion
 ::   set WQN_SKIP_REALTIME=1                  app only
 ::   set WQN_NO_MENU=1                        use the main checkout
 ::
-:: The build reads web/.env.production, which is gitignored and so exists
-:: in one tree only; it is copied into the picked tree when missing.
+:: ENV comes from the main Git worktree. Pass [tree] --env-file PATH to override.
 :: ============================================================
 
 set "WSL_DISTRO=Ubuntu"
-set "RELEASE_SCRIPT=deploy/release.sh"
-set "OUT=%TEMP%\wqn-web-out.txt"
+set "OUT=%TEMP%\wqn-web-%RANDOM%%RANDOM%.txt"
+set "ENV_ARG=%WQN_ENV_FILE%"
+set "TREE_ARG="
+:arguments
+if "%~1"=="" goto :arguments_done
+if /I "%~1"=="--env-file" (
+  if "%~2"=="" exit /b 2
+  set "ENV_ARG=%~2"
+  shift /1
+) else (
+  if defined TREE_ARG exit /b 2
+  set "TREE_ARG=%~1"
+)
+shift /1
+goto :arguments
+:arguments_done
 
 :: This script in WSL terms; the helper sits next to it.
-set "SELF_WSL=%~dp0"
-set "SELF_WSL=!SELF_WSL:\\wsl.localhost\%WSL_DISTRO%=!"
-set "SELF_WSL=!SELF_WSL:\=/!"
-if "!SELF_WSL:~-1!"=="/" set "SELF_WSL=!SELF_WSL:~0,-1!"
-set "HELPER=!SELF_WSL!/list_worktrees.py"
-
+set "HELPER_DIR=%~dp0."
 :: Repository root, so the default tree is the main checkout even if this
 :: file is run from a copy. Empty stdin stops wsl.exe eating the console.
-wsl -d %WSL_DISTRO% -- python3 "!HELPER!" --repo-root > "!OUT!" 2>&1 < nul
+wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py --repo-root > "!OUT!" 2>&1 < nul
 if errorlevel 1 (
   echo ERROR: cannot resolve the repository root:
   type "!OUT!"
@@ -49,8 +57,8 @@ if not defined REPO_WSL (
 :: Priority: the first argument, then WQN_WEB_DIR, then the menu, then the
 :: main checkout. The menu is skipped when stdin is redirected: timeout fails
 :: on redirected input, the only reliable console test available in batch.
-if not "%~1"=="" (
-  set "WEB_DIR=%~1"
+if defined TREE_ARG (
+  set "WEB_DIR=!TREE_ARG!"
   goto :resolve
 )
 if defined WQN_WEB_DIR (
@@ -80,40 +88,19 @@ echo  WQN Web Release
 echo  Tree:  !WEB_DIR!
 echo ========================================
 echo.
-wsl -d %WSL_DISTRO% -- python3 "!HELPER!" --plan "!WEB_DIR!"
-if errorlevel 1 goto :fail
-
-if /I "!PLAN_ONLY!"=="1" (
-  echo.
-  echo PLAN_ONLY=1: nothing was built, pushed or deployed.
-  endlocal
-  exit /b 0
-)
-
-echo.
-echo [1/2] Ensuring build environment file...
-set "ENV_SRC="
-wsl -d %WSL_DISTRO% -- python3 "!HELPER!" --env-source > "!OUT!" 2>&1 < nul
-if errorlevel 1 (
-  echo ERROR: no tree has web/.env.production; cannot build.
-  goto :fail
-)
-for /f "usebackq delims=" %%E in ("!OUT!") do set "ENV_SRC=%%E"
-if not defined ENV_SRC (
-  echo ERROR: no tree has web/.env.production; cannot build.
-  goto :fail
-)
-wsl -d %WSL_DISTRO% -- bash -c "test -f '!WEB_DIR!/web/.env.production' || { cp '!ENV_SRC!' '!WEB_DIR!/web/.env.production' && chmod 600 '!WEB_DIR!/web/.env.production'; }"
-if errorlevel 1 goto :fail
-
-echo [2/2] Building, pushing and deploying...
 set "REL_ARGS="
 if /I "!WQN_SKIP_REALTIME!"=="1" set "REL_ARGS=--skip-realtime"
-wsl -d %WSL_DISTRO% -- bash -c "cd '!WEB_DIR!' && WQN_LEGACY_RELEASE=1 WQN_OPS_MANAGED=1 bash !RELEASE_SCRIPT! !REL_ARGS!"
+set "ACTION=--launch"
+if /I "!PLAN_ONLY!"=="1" set "ACTION=--plan"
+if defined ENV_ARG (
+  wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py !ACTION! "!WEB_DIR!" --env-file "!ENV_ARG!" !REL_ARGS!
+) else (
+  wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py !ACTION! "!WEB_DIR!" !REL_ARGS!
+)
 if errorlevel 1 goto :fail
 
 echo.
-echo Web release complete.
+if /I "!PLAN_ONLY!"=="1" (echo Plan complete.) else (echo Web release complete.)
 call :pause_if_interactive
 endlocal
 exit /b 0
@@ -128,26 +115,23 @@ exit /b 1
 :: ---------- subroutines ----------
 
 :pause_if_interactive
+if exist "!OUT!" del /q "!OUT!"
 if not defined WQN_CHILD pause
 exit /b 0
 
 :normalize
-set "WEB_DIR=%~1"
-set "WEB_DIR=!WEB_DIR:\\wsl.localhost\%WSL_DISTRO%=!"
-set "WEB_DIR=!WEB_DIR:\=/!"
-if "!WEB_DIR:~-1!"=="/" set "WEB_DIR=!WEB_DIR:~0,-1!"
-if not "!WEB_DIR:~0,1!"=="/" set "WEB_DIR=/!WEB_DIR!"
-wsl -d %WSL_DISTRO% -- bash -c "test -f '!WEB_DIR!/web/package.json'"
+wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py --normalize "%~1" > "!OUT!" 2>&1 < nul
 if errorlevel 1 (
-  echo ERROR: not a WQN web tree: !WEB_DIR!
+  type "!OUT!"
   exit /b 1
 )
+for /f "usebackq delims=" %%R in ("!OUT!") do set "WEB_DIR=%%R"
 exit /b 0
 
 :pick
 echo.
 echo Scanning git worktrees...
-wsl -d %WSL_DISTRO% -- python3 "!HELPER!" > "!OUT!" 2>&1 < nul
+wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py > "!OUT!" 2>&1 < nul
 if errorlevel 1 (
   echo ERROR: cannot list worktrees:
   type "!OUT!"
@@ -159,7 +143,7 @@ echo.
 set "PICK="
 set /p "PICK=Select tree [Enter = 1]: "
 if not defined PICK set "PICK=1"
-wsl -d %WSL_DISTRO% -- python3 "!HELPER!" --resolve "!PICK!" > "!OUT!" 2>&1 < nul
+wsl -d %WSL_DISTRO% --cd "!HELPER_DIR!" -- python3 ./list_worktrees.py --resolve "!PICK!" > "!OUT!" 2>&1 < nul
 if errorlevel 1 (
   echo ERROR: bad selection:
   type "!OUT!"
