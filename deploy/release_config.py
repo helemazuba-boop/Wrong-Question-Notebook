@@ -15,7 +15,17 @@ LABEL = "cn.wqn.release.build-inputs.v1"
 
 
 def local_path(value):
-    if re.match(r"^[A-Za-z]:[\\/]|^\\\\", value):
+    unc = re.fullmatch(
+        r"/+(?:wsl[.]localhost|wsl[$])/([^/]+)(/.*)?",
+        value.replace(chr(92), "/"),
+        re.IGNORECASE,
+    )
+    if unc:
+        distro = os.environ.get("WSL_DISTRO_NAME", "Ubuntu")
+        if unc[1].casefold() != distro.casefold():
+            raise ValueError("Windows path uses a different WSL distribution")
+        value = unc[2] or "/"
+    elif re.match(r"^[A-Za-z]:", value):
         value = subprocess.check_output(["wslpath", "-u", value], text=True).strip()
     return Path(value).expanduser()
 

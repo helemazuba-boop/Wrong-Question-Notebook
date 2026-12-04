@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import copy
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,14 @@ import release_config as config  # noqa: E402
 
 
 class PolicyTests(unittest.TestCase):
+    def test_local_wsl_unc_paths(self):
+        distro = 'Ubuntu'
+        with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": distro}):
+            for prefix in (r"\wsl.localhost", r"\wsl$"):
+                self.assertEqual(config.local_path(prefix + r"\Ubuntu\a b"), Path("/a b"))
+            with self.assertRaises(ValueError):
+                config.local_path(r"\wsl.localhost\OtherDistro\a b")
+
     def test_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "custom.env"
