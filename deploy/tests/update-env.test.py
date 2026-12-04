@@ -10,9 +10,9 @@ from urllib.parse import unquote
 
 DEPLOY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEPLOY))
-import env_remote as remote
-import env_update
-import release_config as config
+import env_remote as remote  # noqa: E402
+import env_update  # noqa: E402
+import release_config as config  # noqa: E402
 
 
 class PolicyTests(unittest.TestCase):
@@ -144,7 +144,8 @@ class TransactionTests(unittest.TestCase):
             img = {
                 "Id": "image-" + svc,
                 "Config": {
-                    "Env": ["PATH=/bin"],
+                    "Env": ["PATH=/bin"]
+                    + [key + "=" + spec["env"].get(key, "") for key in spec["dual"]],
                     "Labels": {config.LABEL: spec["signature"]},
                 },
             }
@@ -264,6 +265,13 @@ class TransactionTests(unittest.TestCase):
         self.req["services"] = ["app", "realtime"]
         self.images["image-app"]["Config"]["Labels"].clear()
         self.assertTrue(remote.run(self.req)["blocked"])
+        self.assertFalse(self.calls)
+
+    def test_image_defaults_must_match_even_with_expected_label(self):
+        self.images["image-app"]["Config"]["Env"].append(
+            "SITE_URL=https://stale.invalid"
+        )
+        self.assertIn("SITE_URL", " ".join(remote.run(self.req)["blocked"]))
         self.assertFalse(self.calls)
 
     def test_release_uses_new_images_once(self):

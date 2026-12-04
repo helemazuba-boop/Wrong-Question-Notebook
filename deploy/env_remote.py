@@ -197,11 +197,11 @@ def preflight(req):
         label = (img["Config"].get("Labels") or {}).get(
             "cn.wqn.release.build-inputs.v1"
         )
-        if label != spec["signature"]:
-            defaults = environment(img["Config"])
-            mismatch = [
-                k for k in spec["dual"] if defaults.get(k, "") != spec["env"].get(k, "")
-            ]
+        defaults = environment(img["Config"])
+        mismatch = [
+            k for k in spec["dual"] if defaults.get(k, "") != spec["env"].get(k, "")
+        ]
+        if label != spec["signature"] or mismatch:
             detail = ", ".join(mismatch) or (
                 "base image / build secret"
                 if label

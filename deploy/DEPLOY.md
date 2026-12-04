@@ -6,7 +6,7 @@
 
 Windows 运行 `deploy/web-deploy.bat`，选择源码工作树。WSL 在相应工作树运行 `bash deploy/release.sh`。两个入口默认从 Git 主工作树读取 `web/.env.production`。使用其他配置时显式传入 `--env-file PATH`。主源缺失会终止操作。所选旧工作树需先取得独立发布脚本。生产配置位于构建上下文之外或使用被排除的根目录 `.env.*` 文件名。
 
-运行 `bash deploy/update-env.sh --check` 做本地校验，`--preview` 查看 ECS 上的实际差异。省略选项进入默认 No 的确认菜单。`--service app|realtime|all` 选择组件，默认 all。预览列出键名、操作及容器影响。完整发布使用同一策略直接装入最新配置。热更新使用正在运行的本地镜像 ID。第一次使用旧镜像时先完整发布一次以建立可验证的构建记录。涉及共享凭证时同时选择两端。基础镜像、Server Actions 密钥或站点构建配置变化需要重新发布对应镜像。
+运行 `bash deploy/update-env.sh --check` 做本地校验，`--preview` 查看 ECS 上的实际差异。省略选项进入默认 No 的确认菜单。`--service app|realtime|all` 选择组件，默认 all。预览列出键名、操作及容器影响。策略标记为可显示的非敏感项会显示前后值。完整发布使用同一策略直接装入最新配置。热更新使用正在运行的本地镜像 ID。第一次使用旧镜像时先完整发布一次以建立可验证的构建记录。涉及共享凭证时同时选择两端。基础镜像、Server Actions 密钥或站点构建配置变化需要重新发布对应镜像。
 
 远端按操作保存受限权限的配置备份，并在确认健康之前保留旧容器。连接中断后先查看预览，若提示存在遗留事务，运行 `bash deploy/update-env.sh --recover`，确认后恢复上次操作。实际 ENV 和备份位于 ECS 登录账号的 home 下。App 默认为 `.env.wqn-app`，Realtime 为 `.env.wqn-realtime`。
 
@@ -201,7 +201,7 @@ SITE_URL=https://your-domain.com
 ### 3.2 部署由发布主机驱动
 
 不再需要把 `deploy` 目录同步到目标机器上执行脚本：发布主机通过 SSH 直接完成
-（`deploy\web-deploy.bat` → `deploy/release.sh` → ECS 上的 `deploy/release-remote.sh`）。
+（`deploy\web-deploy.bat` → `deploy/release.sh` → ECS 上的容器替换流程）。
 目标机器只需要 Docker、ACR 登录凭证和 `wqn-runtime` 网络。
 
 回滚不需要额外机制：ACR 保留每一次发布推送过的镜像，用旧 tag 重新发布即可。

@@ -10,7 +10,7 @@ from pathlib import Path
 
 DEPLOY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEPLOY))
-from release_config import policy
+from release_config import policy  # noqa: E402
 
 DOCKER = """#!/usr/bin/env python3
 import json,os,sys

@@ -88,7 +88,9 @@ def base_image(values, service):
     ):
         name = "Dockerfile" if service == "app" else "Dockerfile.realtime"
         return re.search(
-            r"^ARG BASE_NODE_IMAGE=(\S+)$", (ROOT / "web" / name).read_text(), re.MULTILINE
+            r"^ARG BASE_NODE_IMAGE=(\S+)$",
+            (ROOT / "web" / name).read_text(),
+            re.MULTILINE,
         )[1]
     return ref
 
@@ -207,7 +209,9 @@ validate_supabase_runtime_policy
     for svc in services:
         for key in project(values, svc, rules)["required"]:
             if not values.get(key) or re.search(
-                r"replace[_-]me|your_.+_here|example\.invalid", values[key], re.IGNORECASE
+                r"replace[_-]me|your_.+_here|example\.invalid",
+                values[key],
+                re.IGNORECASE,
             ):
                 raise ValueError("Missing/placeholder required %s key: %s" % (svc, key))
     historical = sorted(k for k in values if rules.get(k, (None,))[0] == "retired")
