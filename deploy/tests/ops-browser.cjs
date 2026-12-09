@@ -3,6 +3,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const requireWeb = createRequire(
   path.resolve(__dirname, "../../web/package.json"),
 );
@@ -10,18 +11,26 @@ const { chromium } = requireWeb("playwright");
 
 (async () => {
   const browserEnv = { ...process.env };
-  // WSL headless Chromium may have no CJK font. Reuse the operator's installed
-  // Windows fonts for screenshots without bundling or downloading font assets.
-  if (fs.existsSync("/mnt/c/Windows/Fonts/msyh.ttc")) {
-    const fontConfig = "/tmp/wqn-ops-fontconfig.xml";
-    fs.writeFileSync(
-      fontConfig,
-      '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include>/etc/fonts/fonts.conf</include><dir>/mnt/c/Windows/Fonts</dir><cachedir>/tmp/wqn-ops-fontcache</cachedir></fontconfig>',
-    );
-    browserEnv.FONTCONFIG_FILE = fontConfig;
-  }
-  const browser = await chromium.launch({ headless: true, env: browserEnv });
+  let fontConfigDir;
+  let browser;
   try {
+    // WSL headless Chromium may have no CJK font. Reuse the operator's installed
+    // Windows fonts for screenshots without bundling or downloading font assets.
+    if (fs.existsSync("/mnt/c/Windows/Fonts/msyh.ttc")) {
+      fontConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), "wqn-ops-"));
+      const fontConfig = path.join(fontConfigDir, "fonts.conf");
+      const fontCache = path
+        .join(fontConfigDir, "cache")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+      fs.writeFileSync(
+        fontConfig,
+        `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><cachedir>${fontCache}</cachedir><include>/etc/fonts/fonts.conf</include><dir>/mnt/c/Windows/Fonts</dir></fontconfig>`,
+      );
+      browserEnv.FONTCONFIG_FILE = fontConfig;
+    }
+    browser = await chromium.launch({ headless: true, env: browserEnv });
     const page = await browser.newPage({
       viewport: { width: 1440, height: 1080 },
     });
@@ -294,7 +303,12 @@ const { chromium } = requireWeb("playwright");
       "PASS: mobile layout has no horizontal overflow; no production mutations requested",
     );
   } finally {
-    await browser.close();
+    try {
+      await browser?.close();
+    } finally {
+      if (fontConfigDir)
+        fs.rmSync(fontConfigDir, { recursive: true, force: true });
+    }
   }
 })().catch((error) => {
   console.error(error);
