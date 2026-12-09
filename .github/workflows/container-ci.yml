@@ -2,7 +2,7 @@ name: Container CI
 on:
   pull_request:
   push:
-    branches: [main, release/note-baseline-prod, "ci/**"]
+    branches: [main, release/note-baseline-prod, "validation/note4", "ci/**"]
   schedule:
     - cron: "20 19 * * *"
   workflow_dispatch:
@@ -24,6 +24,10 @@ jobs:
             dockerfile: web/Dockerfile
             port: 3000
             health: /api/health
+          - image: mark-worker
+            dockerfile: web/Dockerfile.mark-worker
+            port: 8090
+            health: /health
           - image: realtime-proxy
             dockerfile: web/Dockerfile.realtime
             port: 8080

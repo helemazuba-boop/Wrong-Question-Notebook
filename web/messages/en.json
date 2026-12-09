@@ -1,4 +1,19 @@
 {
+  "OAuthDevice": {
+    "title": "Connect an AI client",
+    "request": "“{clientName}” is requesting access to WQN.",
+    "permissions": "Allow all WQN MCP operations available to your account. Existing content review and resource access rules still apply.",
+    "duration": "Access tokens last 1 hour. Refresh tokens renew for 90 days when used. You can revoke access in WQN at any time.",
+    "account": "Authorizing account: {account}",
+    "confirm": "I started this request in my AI client and the code above matches the code shown there.",
+    "approve": "Authorize",
+    "deny": "Deny",
+    "codeLabel": "Code shown by your AI client",
+    "continue": "Continue",
+    "approved": "Authorization approved. Return to your AI client to continue.",
+    "denied": "Authorization denied. You can close this page.",
+    "unavailable": "This request is unavailable or has expired. Check the code or start a new request in your AI client."
+  },
   "Metadata": {
     "siteName": "Wrong Question Notebook",
     "siteDescription": "Master Your Learning",
@@ -678,7 +693,13 @@
     "removeFromSetFailed": "Could not remove the questions. Please retry.",
     "removedFromSet": "Removed {count} questions from this notebook. Original questions are preserved.",
     "notCollected": "Not collected in a question notebook",
-    "collectedIn": "Collected in:"
+    "collectedIn": "Collected in:",
+    "marksRecommended": "Recommended methods",
+    "marksAlternative": "Alternative methods",
+    "marksFailed": "Classification could not be completed.",
+    "marksUnresolved": "Some classifications need more context.",
+    "marksRetry": "Retry classification",
+    "marksRetryFailed": "Could not start a new classification. The current status has been refreshed."
   },
   "ProblemSets": {
     "title": "Wrong-Question Books",
@@ -2583,6 +2604,12 @@
     "intro": "Review this change, confirm your own idea or add source images. Approval applies only to this proposal.",
     "loadFailed": "Unable to load this operation.",
     "saveFailed": "Unable to save. Refresh and try again.",
+    "originMismatch": "The request origin does not match this site. Retry from the WQN page.",
+    "reviewRefreshRequired": "The content or review has changed. Reload the changes before confirming.",
+    "operationUnavailable": "This operation is unavailable. Check that the content still exists and belongs to this account.",
+    "signInRequired": "Your session has expired. Sign in again and retry.",
+    "networkFailed": "The network request failed. Check your connection and retry.",
+    "savedRefreshFailed": "The operation was saved, but the page could not refresh. Reload the changes to see the latest result.",
     "refresh": "Refresh differences",
     "loading": "Loading…",
     "state": "Status",

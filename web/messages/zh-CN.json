@@ -1,4 +1,19 @@
 {
+  "OAuthDevice": {
+    "title": "连接 AI 客户端",
+    "request": "“{clientName}”正在申请访问 WQN。",
+    "permissions": "允许执行你账号可用的全部 WQN MCP 操作。现有内容审核和资源访问规则仍然适用。",
+    "duration": "访问令牌有效期为 1 小时；刷新令牌每次使用后续期 90 天。你可以随时在 WQN 撤销授权。",
+    "account": "当前授权账号：{account}",
+    "confirm": "这是我在 AI 客户端发起的请求，且上方短码与客户端显示的一致。",
+    "approve": "授权",
+    "deny": "拒绝",
+    "codeLabel": "AI 客户端显示的短码",
+    "continue": "继续",
+    "approved": "已授权。请返回 AI 客户端继续操作。",
+    "denied": "已拒绝授权，可以关闭此页面。",
+    "unavailable": "此请求不可用或已过期。请核对短码，或在 AI 客户端重新发起授权。"
+  },
   "Metadata": {
     "siteName": "错题本",
     "siteDescription": "掌握你的学习",
@@ -678,7 +693,13 @@
     "removeFromSetFailed": "移出失败，请重试。",
     "removedFromSet": "已移出 {count} 道题目，原题仍然保留。",
     "notCollected": "尚未收录到错题本",
-    "collectedIn": "已收录："
+    "collectedIn": "已收录：",
+    "marksRecommended": "推荐方法",
+    "marksAlternative": "可选方法",
+    "marksFailed": "分类未能完成。",
+    "marksUnresolved": "部分分类仍需要补充信息。",
+    "marksRetry": "重新分类",
+    "marksRetryFailed": "未能启动新的分类，已刷新当前状态。"
   },
   "ProblemSets": {
     "title": "错题本",
@@ -2583,6 +2604,12 @@
     "intro": "在这里审核本次修改、确认个人思路或补充原图。批准仅对当前提案生效。",
     "loadFailed": "无法加载操作。",
     "saveFailed": "保存失败，请刷新后重试。",
+    "originMismatch": "请求来源与站点地址不一致，请从 WQN 页面重试。",
+    "reviewRefreshRequired": "内容或审核已变化，请重新加载差异后再确认。",
+    "operationUnavailable": "操作不可用，请确认资源仍存在且属于当前账号。",
+    "signInRequired": "登录已失效，请重新登录后再试。",
+    "networkFailed": "网络连接失败，请检查网络后重试。",
+    "savedRefreshFailed": "操作已保存，但页面状态刷新失败，请重新加载差异查看最新结果。",
     "refresh": "重新加载差异",
     "loading": "正在加载…",
     "state": "状态",

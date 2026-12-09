@@ -33,11 +33,15 @@ $ErrorActionPreference = "Stop"
 # ---------- Paths ----------
 $ScriptRoot = $PSScriptRoot
 $ProjectRoot = Split-Path -Parent $ScriptRoot
+if ($env:WQN_OPS_MANAGED -eq '1' -and $env:WQN_OPS_SOURCE_DIR) {
+    $ProjectRoot = (Resolve-Path -LiteralPath $env:WQN_OPS_SOURCE_DIR).Path
+}
+$SourceDeployDir = Join-Path $ProjectRoot 'deploy'
 $WebDir = Join-Path $ProjectRoot "web"
 $Dockerfile = Join-Path $WebDir "Dockerfile.realtime"
 $EnvFile = Join-Path $WebDir ".env.production"
-$BuildkitConfig = Join-Path $ScriptRoot "buildkit-config.toml"
-$BuildkitConfigHashFile = Join-Path $ScriptRoot ".wqn-realtime-builder-config.hash"
+$BuildkitConfig = Join-Path $SourceDeployDir "buildkit-config.toml"
+$BuildkitConfigHashFile = Join-Path $SourceDeployDir ".wqn-realtime-builder-config.hash"
 $BuilderName = "wqn-realtime-builder"
 
 # ============================================================
@@ -345,6 +349,11 @@ function Invoke-DockerBuild {
         "-f", $Dockerfile
     )
 
+    if ($env:WQN_OPS_SOURCE_SHA) {
+        $dockerArgs += @('--label', "org.opencontainers.image.revision=$env:WQN_OPS_SOURCE_SHA")
+        $dockerArgs += @('--label', "org.opencontainers.image.created=$env:WQN_OPS_BUILD_TIME")
+        $dockerArgs += @('--label', "cn.wqn.source.commit_time=$env:WQN_OPS_SOURCE_TIME")
+    }
     Push-Location $WebDir
     try {
         $oldHttpProxy = $env:HTTP_PROXY
@@ -475,7 +484,7 @@ Write-Host "  Done! Image available in ACR." -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Pull on ECS:" -ForegroundColor Yellow
 Write-Host "    docker pull $ImageTag" -ForegroundColor White
-Write-Host "    .\deploy\deploy-realtime-remote.ps1 -Tag $Tag" -ForegroundColor White
+Write-Host "    .\deploy\web-deploy.bat" -ForegroundColor White
 Write-Host ""
 Write-Host "  Verify:" -ForegroundColor Yellow
 Write-Host "    curl http://127.0.0.1:8080/health" -ForegroundColor White

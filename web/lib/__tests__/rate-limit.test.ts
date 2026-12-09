@@ -261,6 +261,29 @@ describe('pre-configured rate limit factories', () => {
     );
   });
 
+  it('createApiRateLimit honours the E2E ceiling override', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.e2e.test:8444');
+    vi.stubEnv('WQN_E2E_RATE_LIMIT_API_MAX', '3');
+    try {
+      exhaustAndVerifyLimit(createApiRateLimit, 3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('createApiRateLimit ignores the E2E ceiling outside the test origin', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://data.helema.cn');
+    vi.stubEnv('WQN_E2E_RATE_LIMIT_API_MAX', '3');
+    try {
+      exhaustAndVerifyLimit(
+        createApiRateLimit,
+        RATE_LIMIT_CONSTANTS.CONFIGURATIONS.api.maxRequests
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('createFileUploadRateLimit enforces the configured limit', () => {
     exhaustAndVerifyLimit(
       createFileUploadRateLimit,
