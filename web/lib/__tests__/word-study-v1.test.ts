@@ -69,6 +69,7 @@ describe('word study v1 contract', () => {
     ['skip-response.json', wordObservationSuccessSchema],
     ['manifest-request.json', wordManifestRequestSchema],
     ['manifest-response.json', wordManifestSuccessSchema],
+    ['manifest-response-ja.json', wordManifestSuccessSchema],
     ['local-session-request.json', registerLocalWordStudySessionRequestSchema],
     [
       'local-session-response.json',

@@ -7,7 +7,8 @@ import { logger } from '@/lib/logger';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type WordDeckSource = 'system' | 'user' | 'import' | 'ai';
-export type WordLexiconType = 'english_word' | 'classical_chinese_term';
+export type WordLexiconType =
+  'english_word' | 'japanese_word' | 'classical_chinese_term';
 export type WordReviewStatus = 'new' | 'learning' | 'review' | 'mastered';
 export interface WordDeckItem {
   id: string;
@@ -97,6 +98,7 @@ export class WordToolError extends Error {
 const VALID_DECK_SOURCES: WordDeckSource[] = ['system', 'user', 'import', 'ai'];
 const VALID_LEXICON_TYPES: WordLexiconType[] = [
   'english_word',
+  'japanese_word',
   'classical_chinese_term',
 ];
 const VALID_REVIEW_STATUSES: WordReviewStatus[] = [

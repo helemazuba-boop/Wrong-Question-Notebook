@@ -11,6 +11,7 @@ import {
 import { authenticateDeviceControlV3 } from '@/lib/device-control-v3-auth';
 import { createServiceClient } from '@/lib/supabase-utils';
 import { wordStudyErrorResponse } from '@/lib/word-study-route';
+import { assertDeviceVocabularyScope } from '@/lib/word-study-service';
 import {
   readWordEligibility,
   wordEligibilityRequestSchema,
@@ -43,8 +44,17 @@ async function eligibility(req: NextRequest) {
     return createV3Error(requestId, 400, 'INVALID_REQUEST', false);
   }
   try {
+    const client = createServiceClient();
+    if (auth.wordLanguage) {
+      await assertDeviceVocabularyScope(
+        client,
+        auth.userId,
+        parsed.data.snapshot.map(pin => pin.deck_id),
+        auth.wordLanguage
+      );
+    }
     const data = await readWordEligibility(
-      createServiceClient(),
+      client,
       auth.userId,
       auth.deviceId,
       parsed.data

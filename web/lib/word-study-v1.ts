@@ -6,7 +6,7 @@ import {
 
 export const WORD_STUDY_CONTRACT = 'word-study-v1' as const;
 export const WORD_STUDY_SCHEMA_SHA256 =
-  '02d7eb09c9d5a7bb6f7f47ecc71d9607766239796a7559f2e14c575417045c23' as const;
+  'e6203912bb1b2efd37dcecd7a57c7a2bebcfa6482214fc5e643bc918133cebac' as const;
 export const WORD_PACK_SCHEMA_VERSION = 2 as const;
 export const WORD_PACK_MAX_BYTES = 4 * 1024 * 1024;
 export const WORD_PACK_MAX_ENTRIES = 10_000;
@@ -252,6 +252,7 @@ export const wordManifestDeckSchema = z.strictObject({
 });
 
 export const wordManifestDataSchema = z.strictObject({
+  word_language: z.literal('ja').optional(),
   cursor: z
     .string()
     .regex(/^[0-9]+$/)

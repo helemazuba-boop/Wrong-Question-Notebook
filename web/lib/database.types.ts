@@ -3080,6 +3080,7 @@ export type Database = {
           type: string;
           updated_at: string | null;
           user_id: string;
+          word_language: string;
         };
         Insert: {
           allow_copying?: boolean;
@@ -3103,6 +3104,7 @@ export type Database = {
           type?: string;
           updated_at?: string | null;
           user_id: string;
+          word_language?: string;
         };
         Update: {
           allow_copying?: boolean;
@@ -3126,6 +3128,7 @@ export type Database = {
           type?: string;
           updated_at?: string | null;
           user_id?: string;
+          word_language?: string;
         };
         Relationships: [
           {

@@ -81,7 +81,8 @@ export async function POST(req: Request) {
         },
         optional_count: parsed.data.optional_count,
         ...(parsed.data.seed ? { seed: parsed.data.seed } : {}),
-      }
+      },
+      'both'
     );
     return webWordStudySuccess(requestId, data, 201);
   } catch (error) {
