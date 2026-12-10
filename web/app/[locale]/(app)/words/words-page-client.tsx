@@ -76,6 +76,7 @@ export default function WordsPageClient({
   const [decks, setDecks] = useState(initialDecks);
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [showPresets, setShowPresets] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createDescription, setCreateDescription] = useState('');
   const [createBusy, setCreateBusy] = useState(false);
@@ -83,6 +84,19 @@ export default function WordsPageClient({
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editBusy, setEditBusy] = useState(false);
+
+  const presetDecks = decks.filter(
+    deck =>
+      deck.is_system &&
+      deck.is_active &&
+      (deck.lexicon_type === 'english_word' ||
+        deck.lexicon_type === 'japanese_word')
+  );
+
+  function changeCreateDialog(open: boolean) {
+    setCreateOpen(open);
+    if (!open) setShowPresets(false);
+  }
 
   const filteredDecks = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('zh-CN');
@@ -418,52 +432,111 @@ export default function WordsPageClient({
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={changeCreateDialog}>
         <DialogContent>
-          <form onSubmit={createDeck}>
-            <DialogHeader>
-              <DialogTitle>{tFeature('newDeck')}</DialogTitle>
-              <DialogDescription>
-                {tFeature('youCanImportAndStudyWithoutAssigning')}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-5">
-              <div className="space-y-2">
-                <Label htmlFor="word-deck-title">{tFeature('name')}</Label>
-                <Input
-                  id="word-deck-title"
-                  value={createTitle}
-                  onChange={event => setCreateTitle(event.target.value)}
-                  placeholder={tFeature('highSchoolVocabulary')}
-                  maxLength={80}
-                  required
-                />
+          {showPresets ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{tFeature('wqnPresetDecks')}</DialogTitle>
+                <DialogDescription>
+                  {tFeature('choosePresetDeck')}
+                </DialogDescription>
+              </DialogHeader>
+              {presetDecks.length > 0 ? (
+                <div className="grid gap-2 py-2">
+                  {presetDecks.map(deck => (
+                    <Button
+                      key={deck.id}
+                      variant="outline"
+                      className="justify-start"
+                      asChild
+                    >
+                      <Link
+                        href={`/words/decks/${deck.id}`}
+                        onClick={() => changeCreateDialog(false)}
+                      >
+                        <span className="truncate">{deck.title}</span>
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                          {tFeature(
+                            deck.lexicon_type === 'japanese_word'
+                              ? 'japaneseDeckLanguage'
+                              : 'englishDeckLanguage'
+                          )}
+                        </span>
+                      </Link>
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-2 text-sm text-muted-foreground">
+                  {tFeature('noPresetDecksAvailable')}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowPresets(false)}
+                >
+                  {tFeature('newDeck')}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <form onSubmit={createDeck}>
+              <DialogHeader>
+                <DialogTitle>{tFeature('newDeck')}</DialogTitle>
+                <DialogDescription>
+                  {tFeature('youCanImportAndStudyWithoutAssigning')}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => setShowPresets(true)}
+                >
+                  <BookA className="mr-2 h-4 w-4" />
+                  {tFeature('wqnPresetDecks')}
+                </Button>
+                <div className="space-y-2">
+                  <Label htmlFor="word-deck-title">{tFeature('name')}</Label>
+                  <Input
+                    id="word-deck-title"
+                    value={createTitle}
+                    onChange={event => setCreateTitle(event.target.value)}
+                    placeholder={tFeature('highSchoolVocabulary')}
+                    maxLength={80}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="word-deck-description">
+                    {tFeature('description2')}
+                  </Label>
+                  <Textarea
+                    id="word-deck-description"
+                    value={createDescription}
+                    onChange={event => setCreateDescription(event.target.value)}
+                    maxLength={500}
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="word-deck-description">
-                  {tFeature('description2')}
-                </Label>
-                <Textarea
-                  id="word-deck-description"
-                  value={createDescription}
-                  onChange={event => setCreateDescription(event.target.value)}
-                  maxLength={500}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCreateOpen(false)}
-              >
-                {tFeature('cancel')}
-              </Button>
-              <Button type="submit" disabled={createBusy}>
-                {createBusy ? tFeature('creating2') : tFeature('createDeck')}
-              </Button>
-            </DialogFooter>
-          </form>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => changeCreateDialog(false)}
+                >
+                  {tFeature('cancel')}
+                </Button>
+                <Button type="submit" disabled={createBusy}>
+                  {createBusy ? tFeature('creating2') : tFeature('createDeck')}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
