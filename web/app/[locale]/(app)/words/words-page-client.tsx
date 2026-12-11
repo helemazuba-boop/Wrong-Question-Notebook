@@ -45,12 +45,14 @@ import { toast } from 'sonner';
 
 type Props = {
   initialDecks: WordDeckItem[];
+  presetDecks: WordDeckItem[];
   initialSummaries: Record<string, WordDeckStudySummary>;
   initialSessions: WebWordStudySessionSummary[];
 };
 
 export default function WordsPageClient({
   initialDecks,
+  presetDecks,
   initialSummaries,
   initialSessions,
 }: Props) {
@@ -84,14 +86,6 @@ export default function WordsPageClient({
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editBusy, setEditBusy] = useState(false);
-
-  const presetDecks = decks.filter(
-    deck =>
-      deck.is_system &&
-      deck.is_active &&
-      (deck.lexicon_type === 'english_word' ||
-        deck.lexicon_type === 'japanese_word')
-  );
 
   function changeCreateDialog(open: boolean) {
     setCreateOpen(open);

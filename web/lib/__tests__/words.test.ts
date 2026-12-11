@@ -76,6 +76,41 @@ describe('Word review helpers', () => {
     ]);
   });
 
+  it('queries English and Japanese presets independently of the personal deck list', async () => {
+    const query = createAsyncQuery({
+      data: [
+        SYSTEM_DECK_ROW,
+        {
+          ...SYSTEM_DECK_ROW,
+          id: '77777777-7777-4777-8777-777777777777',
+          title: '高中日语课标',
+          language: 'ja',
+          lexicon_type: 'japanese_word',
+        },
+      ],
+    });
+    const supabase = { from: vi.fn().mockReturnValue(query) } as any;
+
+    const presets = await loadWordDecks(supabase, USER_ID, {
+      presetsOnly: true,
+    });
+
+    expect(query.eq.mock.calls).toEqual([
+      ['is_system', true],
+      ['is_active', true],
+    ]);
+    expect(query.is).toHaveBeenCalledWith('archived_at', null);
+    expect(query.in).toHaveBeenCalledWith('lexicon_type', [
+      'english_word',
+      'japanese_word',
+    ]);
+    expect(query.or).not.toHaveBeenCalled();
+    expect(presets.map(deck => deck.lexicon_type)).toEqual([
+      'english_word',
+      'japanese_word',
+    ]);
+  });
+
   it('syncs the empty system word deck to ESP32 without entries', async () => {
     let deckReads = 0;
     const supabase = {

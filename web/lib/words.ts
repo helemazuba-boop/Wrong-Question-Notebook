@@ -4,6 +4,7 @@ import {
 } from '@/lib/common-utils';
 import type { Json } from '@/lib/database.types';
 import { logger } from '@/lib/logger';
+import { WORD_STUDY_LEXICONS } from '@/lib/word-language';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type WordDeckSource = 'system' | 'user' | 'import' | 'ai';
@@ -291,7 +292,11 @@ function compactWordRow(entry: WordEntryItem) {
 export async function loadWordDecks(
   supabase: SupabaseClient<any>,
   userId: string,
-  options: { includeSystem?: boolean; limit?: number } = {}
+  options: {
+    includeSystem?: boolean;
+    presetsOnly?: boolean;
+    limit?: number;
+  } = {}
 ): Promise<WordDeckItem[]> {
   const includeSystem = options.includeSystem !== false;
   const limit = limitWithin(options.limit, 1, 100);
@@ -303,9 +308,16 @@ export async function loadWordDecks(
     .is('archived_at', null)
     .limit(limit);
 
-  query = includeSystem
-    ? query.or(`user_id.eq.${userId},is_system.eq.true`)
-    : query.eq('user_id', userId);
+  if (options.presetsOnly) {
+    query = query
+      .eq('is_system', true)
+      .eq('is_active', true)
+      .in('lexicon_type', WORD_STUDY_LEXICONS);
+  } else {
+    query = includeSystem
+      ? query.or(`user_id.eq.${userId},is_system.eq.true`)
+      : query.eq('user_id', userId);
+  }
 
   const { data, error } = await query.order('updated_at', { ascending: false });
   if (error) throw new WordToolError('database_error', error.message, 500);
