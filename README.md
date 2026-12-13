@@ -1,15 +1,29 @@
-# Wrong Question Notebook
+<h1 align="center">Wrong Question Notebook</h1>
 
 <p align="center">
-  <img src="./web/public/W_logo.svg" width="88" alt="WQN Logo" />
+  <img src="./assets/readme/hero.webp" alt="Wrong Question Notebook" width="100%">
 </p>
 
 <p align="center">
-  <strong>An open-source learning system built around wrong questions, review, and long-term learning evidence.</strong>
+  <a href="https://github.com/helemazuba-boop/Wrong-Question-Notebook/stargazers"><img src="https://img.shields.io/github/stars/helemazuba-boop/Wrong-Question-Notebook?style=flat&amp;logo=github" alt="GitHub Stars"></a>
+  <a href="https://github.com/helemazuba-boop/Wrong-Question-Notebook"><img src="https://img.shields.io/github/license/helemazuba-boop/Wrong-Question-Notebook?style=flat&amp;color=007ec6" alt="License"></a>
 </p>
 
 <p align="center">
-  Web · MCP · AI · Learning Data · Dedicated Device
+  <img src="./assets/readme/badges/next.svg" alt="Next.js 16">
+  <img src="./assets/readme/badges/react.svg" alt="React 19">
+  <img src="./assets/readme/badges/node.svg" alt="Node.js 24+">
+  <img src="./assets/readme/badges/supabase.svg" alt="Backend Supabase">
+  <img src="./assets/readme/badges/bun.svg" alt="Runtime Bun">
+  <img src="./assets/readme/badges/mcp.svg" alt="MCP v2">
+</p>
+
+<p align="center">
+  <strong>An open-source learning system designed for students’ everyday study.</strong>
+</p>
+
+<p align="center">
+  <a href="https://wqn.helema.cn">WQN Web</a> · <a href="https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware">WQN NOTE 4</a> · <a href="https://github.com/helemazuba-boop/WQN-Knowledge-Registry">Knowledge Registry</a>
 </p>
 
 <p align="center">
@@ -18,1094 +32,425 @@
 
 ---
 
-## What is WQN?
+## About WQN
 
-Wrong Question Notebook, or **WQN** for short.
+Wrong Question Notebook (WQN) is an open-source learning system designed and developed with the participation of high school students, and continually tested and refined through actual study. We aim to improve the way students organize mistakes, review knowledge, and plan their studies by providing digital tools suited to different learning contexts.
 
-WQN began as a Web application for organizing and reviewing wrong questions. It is now gradually evolving into a complete learning system.
+WQN consists of cloud services built with Node.js, React, Next.js, and Supabase, together with several forms of clients.
 
-A wrong question is more than something that needs to be saved.
+- **WQN Web**: the full browser-based learning and management interface.
+- **WQN App**: an Android mobile application.
+- **WQN MCP**: a learning service interface for third-party AI clients.
+- **WQN Skills**: another way for agents with terminal access to connect to WQN.
+- **WQN NOTE 4**: a dedicated ESP32 e-paper learning device currently developed for Zectrix Note 4.
 
-Every mistake, correction, re-attempt, and delayed review leaves information about the learner's current state.
+These clients are designed for different study environments and interactions, while sharing learning content, learning state, and history managed by WQN Cloud.
 
-WQN treats this information as:
+This repository introduces WQN Cloud, the Web application, and related cloud services. See the [WQN NOTE 4 firmware repository](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) for details about the dedicated learning device.
 
-> **Learning Evidence.**
+## Our approach to wrong questions
 
-This evidence can help answer questions such as:
+In our own studies, we found that traditional paper notebooks for mistakes are difficult to organize and take considerable effort to maintain. We wanted to design a digital notebook that is easy to organize, fits existing study habits, and works across different learning contexts.
 
-* Why did I get this wrong?
-* What knowledge does this problem actually require?
-* Am I missing knowledge, or am I missing a problem-solving method?
-* Is a certain type of mistake recurring?
-* When should I review this again?
-* How has my learning state changed after multiple reviews?
+We believe that wrong questions are important evidence for personalized learning: they reveal weaknesses encountered in actual study.
 
-WQN is built around a long-term learning loop:
+WQN therefore aims to do more than simply record mistakes. It analyzes the knowledge and problem-solving methods involved, helps understand the student's mastery, and integrates targeted review into everyday learning.
 
-```text
-Record
-  ↓
-Understand
-  ↓
-Review
-  ↓
-Feedback
-  ↓
-Accumulate
-```
+A mistake can result from forgotten knowledge, an unfamiliar method, a misread question, or a calculation error. Different students can make the same mistake for entirely different reasons.
 
-WQN is not tied to any single form of interaction.
+These weaknesses also change over time. A problem that a student once could not solve independently may be mastered after correction and repeated review.
 
-At present, WQN has three primary entry points:
+We want WQN to record these changes and use the resulting information to assist students in planning subsequent study.
 
-```text
-                         WQN
-                          │
-                   ┌──────┴──────┐
-                   │  WQN Cloud  │
-                   │             │
-                   │ API · Data  │
-                   │ AI · Sync   │
-                   │ Insights    │
-                   └──────┬──────┘
-                          │
-          ┌───────────────┼───────────────┐
-          │               │               │
-          ▼               ▼               ▼
-
-       WQN Web          WQN MCP        WQN Note4
-
-       Graphical UI      AI Agent       Dedicated Study Device
-       Manage & Review   38 Tools       E-paper
-       Discovery         Natural Lang.  Offline Study
-       Insights          External Apps  Audio / Cache
-```
-
-Web, MCP, and Note4 are designed for different contexts, but they all connect to the same WQN data, learning state, and review history.
+Most WQN features are designed around this goal.
 
 ---
 
-# WQN Web
+## WQN Cloud
 
-WQN Web is WQN's complete graphical learning and management interface.
+### 1. Wrong-question system
 
-It is designed for browsing, organizing, and editing large amounts of learning content, and it is also the primary interface for observing long-term learning state.
+The wrong-question system is at the core of WQN. It covers problem collection, organization, analysis, review, and learning insights based on historical study records.
 
-It currently includes:
+#### 1.1 How we define a problem
 
-* Wrong-question and Notebook management
-* GaoKao-compatible Problem model
-* Free-form user labels
-* Problem Set
-* Smart Set
-* Structured Review Session
-* AI Problem Extraction
-* Statistics
-* Insights
-* Word Study
-* Todo
-* Discovery
-* Users and permissions
-* Device management
-* Learning history
-* Canonical Mark registry (Knowledge / Skill / Target)
-* Objective Marking with Skill Retrieval (RAG)
-* FSRS review scheduling with human-authority closure
-* Attempt Evidence with Mistake / Correction
-* Review Events and learning-state history
-* Problem Image processing and device delivery
+To accommodate Chinese high school study, WQN introduces the GaoKao Shell Model, designed around common problem structures in the National College Entrance Examination and everyday exercises.
 
-For tasks that involve extensive browsing, editing, filtering, and visualization, the Web remains the most complete operating environment.
+A complete problem may contain a shared stem, source material, images, and one or more independently typed parts.
 
-But the Web is not WQN's only interface.
+Each part can have its own stem, choices, answers, and answer configuration. A single problem can therefore combine multiple-choice, fill-in-the-blank, and written-response parts without splitting the original problem into unrelated learning objects merely to fit the software's data model.
 
----
+A problem may also contain reference answers, explanations, the student's own approach, and related images.
 
-# WQN MCP
+WQN supports mathematical formulas, superscripts, subscripts, rich text, and images to preserve as much of the original learning material as possible.
 
-WQN provides a complete **Model Context Protocol (MCP)** service.
+#### 1.2 Collecting problems
 
-WQN MCP currently contains **38 tools**, covering most of the core operations available in the Web application.
+To reduce the time spent organizing mistakes, WQN offers several ways to enter problems.
 
-This allows WQN to connect directly to AI clients that support MCP, including:
+- **Manual entry**: create and edit problems with the Web editor.
+- **AI image recognition**: extract stems, choices, answers, and related content from exam papers or exercise book images.
+- **Cross-device upload**: scan a QR code generated on the Web to photograph and upload a problem with a phone.
+- **Structured import**: import data conforming to WQN's problem specification without another AI recognition call.
+- **MCP entry**: organize problems in a third-party AI client and save them to WQN.
 
-* Claude Desktop
-* ChatGPT
-* Qwen
-* Kimi Work
-* Other MCP-compatible Agents and clients
+Users can add images, answers, and explanations later, and review content changes proposed by AI.
 
-```text
-Claude Desktop ─┐
-ChatGPT ─────────┤
-Qwen ────────────┼── MCP ──► WQN Cloud
-Kimi Work ───────┤
-Other Agents ────┘
-```
+#### 1.3 Organizing problems
 
-Through MCP, an AI Agent can do more than simply "query WQN."
+Users can organize problems by subject, wrong-question notebook, and free-form labels, and find learning content through search and multi-condition filtering.
 
-It can actually operate WQN.
+WQN supports two kinds of problem sets:
 
-For example:
+| Set type | Description |
+| --- | --- |
+| Problem Set | A collection of problems explicitly selected by the user. |
+| Smart Set | A collection whose membership is determined dynamically by user-defined filters. |
 
-```text
-"Save this problem to my Math Notebook."
+Problem Sets suit a particular examination, topic, or selected group of exercises. Smart Sets continuously organize problems that share specified characteristics.
 
-"Find the function problems I got wrong recently."
+WQN also supports sharing and Discovery. Users can browse public sets, visit creator profiles, and copy shared problems or sets into their own learning space.
 
-"Add appropriate labels to these problems."
+For students who prefer working on paper, WQN can format problems into printable practice sheets. We want digital organization to complement pen-and-paper study rather than replace it.
 
-"Organize these problems into a Problem Set."
+#### 1.4 Knowledge registry and problem marking
 
-"Show me what I need to review recently."
+Free-form user labels are useful for organizing problems, but they do not necessarily describe the knowledge and methods required by a problem in a consistent or precise way.
 
-"Analyze the mistakes that have been recurring lately."
+WQN therefore introduces Canonical Marks, a standardized marking system independent of user-defined labels.
 
-"Help me organize today's learning content into WQN."
-```
+| Mark | Meaning |
+| --- | --- |
+| Target | The objective the problem asks the student to achieve. |
+| Required Knowledge | The knowledge needed to solve the problem. |
+| Required Skill | The methods and skills needed to solve it. |
 
-An Agent can call multiple WQN tools in sequence according to the task, read existing data, create content, modify content, and continue with subsequent operations.
+For example, a problem about functions and parameter ranges may contain the following information:
 
-MCP covers Problems, Notebooks, labels, Problem Sets, learning records, and other core WQN data and operations.
+**Target**
 
-This means:
+Determine the range of the parameter.
 
-> **WQN's capabilities are no longer tied to WQN's own UI.**
+**Required Knowledge**
 
-Users can switch models, Agents, and clients without migrating their WQN data.
+Functions, monotonicity, inequalities.
 
-```text
-        Interaction Layer
+**Required Skill**
 
- WQN Web
- Claude Desktop
- ChatGPT
- Qwen
- Kimi Work
- Other Agents
-       │
-       ▼
-   API / MCP
-       │
-       ▼
-    WQN Cloud
-       │
-       ▼
- Learning Data
-```
+Parameter separation, case analysis, extremum analysis.
 
-**Use WQN without leaving the environment you already know.**
+**User Labels**
 
----
+Did not think of parameter separation, missed a case, calculation error.
 
-# WQN Note4
+The first three categories describe the problem itself. User labels preserve the student's own understanding and actual experience of it.
 
-[WQN Note4](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) is WQN's dedicated e-paper learning terminal.
+WQN does not aim to replace the student's expression with a standardized knowledge system. Both kinds of information are valuable and should be retained.
 
-Built around an ESP32 and a 4.2-inch e-paper display, it brings part of the WQN learning workflow into a more focused, low-distraction environment that does not depend on a browser.
+WQN maintains standardized knowledge, problem-solving skills, problem types, and related reference materials in the separate [WQN Knowledge Registry](https://github.com/helemazuba-boop/WQN-Knowledge-Registry) repository.
 
-Current device capabilities include:
+WQN's problem marking system provides two implementations:
 
-* Wrong-question review (8 dedicated e-paper screens)
-* Word Study
-* Todo
-* Note Study
-* Local cache and offline-first storage
-* Full bidirectional sync with WQN Cloud
-* Device provisioning (SoftAP captive portal)
-* Device authentication and token management
-* Deep sleep with generation-tagged wake controller
-* Audio and Voice AI (ASR + LLM streaming)
-* Power management (sleep lease, USB/charger detection)
-* Display service with versioned refresh intents
+- **RAG marking engine**: uses Retrieval-Augmented Generation to retrieve relevant knowledge and problem-solving skills from the knowledge registry and assist the model in marking a problem.
+- **Agent marking engine**: based on the OpenCode Harness, an agent accesses a specified version of the knowledge registry in an independent task session, analyzes the problem autonomously, and provides supporting evidence for its marks.
 
-```text
-WQN Cloud
-    │
-    │ Device API v3 (P-256 ECDH / HKDF / AES-GCM)
-    ▼
-WQN Note4
-    │
-    ├── E-paper (400×300, 8 UI pages)
-    ├── Audio (I2S / ES8311)
-    ├── Power (deep sleep, wake controller)
-    ├── Cache (SPIFFS, durable offline state)
-    └── Voice AI (SSE streaming, Flash realtime)
-```
+Marking tasks have their own execution state, result validation, and failure recovery mechanisms. Users can view marking results and restart marking when necessary.
 
-WQN Note4 does not attempt to reproduce the entire WQN Web experience on an ESP32.
+#### 1.5 Learning records and mistake analysis
 
-Accounts, permissions, long-term learning data, complex AI calls, and data processing remain on the server.
+WQN records a problem (Problem) separately from a student's actual attempt (Attempt).
 
-The device handles the parts that are better suited to local interaction:
+A Problem describes the question and its requirements. An Attempt describes what happened during a particular study activity.
 
-* In-school study
-* Displaying problems and learning content
-* Button-based interaction
-* Audio
-* Local cache
-* Offline experience
-* Focused review
+During review, WQN can record answers, correctness, self-assessment, reflections on mistakes, and historical review activity.
 
-**Use WQN, even right under your teacher's eyes.**
+We particularly value genuine student feedback. AI can help analyze problems and summarize causes of mistakes, but the fact that a problem requires certain knowledge does not establish that a student lacks it. Likewise, one correct answer does not establish mastery of all the knowledge and methods involved. WQN accumulates more meaningful learning evidence through repeated study rather than judging mastery from a single answer or an AI assessment.
+
+#### 1.6 Review system
+
+WQN provides structured Review Sessions. Users can select problems from a wrong-question notebook or problem set for review.
+
+Review supports answer input, automatic grading for supported question types, reference answers and explanations, self-assessment, review timing, and learning records.
+
+WQN uses FSRS (Free Spaced Repetition Scheduler) to arrange subsequent reviews based on feedback actually provided by students.
+
+Students can review through the Web, or perform supported learning operations through WQN NOTE 4 and third-party AI clients. Review records from different clients are collected in the same cloud learning system.
+
+WQN respects students' judgments about their own learning. AI must not submit review results on their behalf when no actual study took place.
+
+#### 1.7 Statistics and learning insights
+
+WQN provides two forms of learning observation: Statistics and Insights.
+
+Statistics primarily presents actual learning activity, including problem states, review records, learning progress, historical activity, and study across subjects.
+
+Insights attempts to analyze learning further on the basis of these records, including classifying causes of mistakes, clustering similar mistakes, identifying weak topics, and producing periodic learning reports.
+
+Users can also conduct targeted review based on learning insights.
+
+We continue to improve the relationship between problem marking, actual attempts, and learning insights so these sources of information can better support personalized learning.
+
+### 2. Notes
+
+WQN provides an independent note management and reading system for knowledge summaries, classroom notes, problem-solving methods, and other learning content.
+
+Users can create notebooks, edit and search notes, and attach images. Authorized third-party AI clients and the voice assistant on WQN NOTE 4 can also help create notes.
+
+Notes can be used in independent reading sessions. WQN recommends review based on reading history and supports synchronizing notes and their images to NOTE 4 for offline reading and review.
+
+### 3. Word Study
+
+WQN provides vocabulary deck management, word import, learning records, and FSRS-based vocabulary review.
+
+Users can use existing decks, create their own, and add words through the Web or authorized AI clients.
+
+Word Study offers smart review, new-word learning, random review, and review of forgotten words. Students can choose modes according to their study plans.
+
+WQN Web, MCP, and NOTE 4 share vocabulary learning records and scheduling state. NOTE 4 supports offline vocabulary study and synchronizes actual study results after reconnecting.
+
+### 4. Todo
+
+Todo helps organize everyday study tasks.
+
+Users can create tasks, set deadlines and reminders through the Web, MCP, or the AI assistant on NOTE 4, and view or update task status across clients.
+
+WQN supports browser push reminders. The device voice assistant can also interpret relative dates such as today, tomorrow, and the day after tomorrow, using the user's configured time zone.
 
 ---
 
-# One System, Three Entry Points
+## WQN MCP & Skills
 
-Web, MCP, and Note4 are not three separate products.
+WQN exposes cloud learning services to third-party AI clients through the Model Context Protocol (MCP), so users can work with WQN in their familiar AI environments without changing their existing habits.
 
-They are three ways to interact with the same WQN system.
+### WQN MCP
 
-```text
-                       WQN Cloud
-                           │
-             ┌─────────────┼─────────────┐
-             │             │             │
-             ▼             ▼             ▼
-            Web           MCP          Note4
-             │             │             │
-             ▼             ▼             ▼
-        Human UI       AI Agent     Dedicated Hardware
-```
+WQN MCP v2 currently provides 43 tools covering problems, notes, vocabulary, Todo, learning sessions, and operation management.
 
-**Web** is best for:
+Some representative MCP tools are listed below.
 
-> Browsing, editing, managing, and observing.
+| Tool | Function |
+| --- | --- |
+| **Wrong-question system** | |
+| `get_problem_creation_spec` | Retrieve the problem creation specification |
+| `create_problem` | Create a structured problem |
+| `create_problem_from_images` | Create a problem from uploaded images |
+| `search_user_problems` | Search the user's problems |
+| `get_problem_detail` | Retrieve the complete problem |
+| `submit_problem_update` | Submit a problem update proposal |
+| `list_problem_sets` | List problem sets |
+| `list_review_due_problems` | List problems due for review |
+| `record_problem_review` | Record an actual review result |
+| **Notes** | |
+| `list_authorized_notebooks` | List authorized notebooks |
+| `create_notebook_note` | Create a note |
+| `start_note_reading_session` | Start a note reading session |
+| `record_note_reading_observation` | Record a note reading result |
+| **Word Study** | |
+| `create_word_deck` | Create a vocabulary deck |
+| `add_word_entry` | Add a word |
+| `list_word_progress` | Retrieve vocabulary learning progress |
+| `start_word_study_session` | Start a word study session |
+| `record_word_study_observation` | Record a word study result |
+| **Todo** | |
+| `list_todos` | List tasks |
+| `create_todo` | Create a task |
+| `update_todo_status` | Update task status |
+| **Learning and workflows** | |
+| `get_learning_overview` | Retrieve a learning overview |
+| `search_learning_content` | Search across learning resources |
+| `get_workflow_guide` | Retrieve WQN workflow guidance |
+| **Operation management** | |
+| `get_operation_status` | Query operation execution status |
+| `resume_operation` | Resume an eligible unfinished operation |
 
-**MCP** is best for:
+See the following for complete tool definitions, parameter specifications, permission boundaries, and workflows:
 
-> Letting AI Agents directly understand and operate learning data.
+- [WQN MCP v2](./docs/MCP_V2.md)
+- [MCP Tool Contracts](./web/lib/mcp/v2-contracts.ts)
 
-**WQN Note4** is best for:
+### MCP design
 
-> Learning and reviewing in a low-distraction environment.
+WQN MCP provides learning data interfaces and also constrains AI learning workflows and operations.
 
-All three ultimately contribute to the same learning history.
+- **Progressive disclosure**: on NOTE 4, AI obtains workflow guidance, problem specifications, and relevant learning content according to the current task.
+- **User review**: changes to existing learning content are saved as proposals and take effect after the user's review.
+- **Resource authorization**: users decide which notebooks, word decks, and other learning resources AI can access.
+- **Durable operations**: operation receipts, idempotency, and failure recovery maintain learning data consistency.
 
-A Problem created through MCP can later be organized in the Web application and then enter the Note4 review workflow.
+### WQN Skills
 
-A review completed on Note4 can also be synced back to WQN Cloud and become part of subsequent Statistics, Insights, and learning scheduling.
+For AI clients that do not support native MCP but can execute terminal commands, WQN provides WQN Terminal Skill.
 
-Clients can change.
+This Skill accesses WQN MCP through a Python CLI and uses OAuth Device Authorization. It shares the same tool specifications and permission system as native MCP integration.
 
-Models can change.
+See [WQN Terminal Skill](./docs/OAUTH_DEVICE_SKILL.md) for details.
 
-Devices can change.
+### Connecting to WQN
 
-**Learning data remains continuous.**
+**MCP Endpoint**
 
----
+`https://wqn.helema.cn/api/mcp`
 
+**Authentication**
 
+OAuth 2.1 / Personal Access Token (PAT)
 
-# From Problem Management to Learning Evidence
-
-Saving a Problem is only the beginning of the WQN learning workflow.
-
-If a Problem ultimately contains only:
-
-```text
-Problem
-Answer
-Labels
-```
-
-then a large amount of genuinely valuable information is still lost.
-
-WQN cares more about:
-
-```text
-Problem
-+
-Attempt
-+
-Mistake
-+
-Correction
-+
-Review
-+
-User Feedback
-+
-Long-term Change
-```
-
-Together, these data describe the learning process.
-
-For example, two incorrect answers to the same Problem may represent very different situations:
-
-```text
-Case A
-The underlying knowledge is not understood at all
-
-Case B
-The knowledge is understood
-but the learner did not recognize that it should be used here
-
-Case C
-The method is completely correct
-but the final calculation is wrong
-
-Case D
-The learner could not solve it the first time
-but could complete it independently the second time
-```
-
-These clearly do not represent the same learning state.
-
-WQN therefore increasingly treats **Problem** and **Attempt** as separate concepts:
-
-> Problem describes "what kind of problem this is."
-
-> Attempt describes "what happened when I tried it this time."
-
-The value of long-term review comes from the continued accumulation of the latter.
+Users can manage MCP integration, resource permissions, access credentials, and pending operations through [WQN Web](https://wqn.helema.cn).
 
 ---
 
-# Marks: Describing What a Problem Actually Requires
+## ESP32 cloud services
 
-A Problem usually does not correspond to only one knowledge point.
+WQN Cloud provides device management, learning data synchronization, and AI services for dedicated ESP32 learning devices, currently primarily WQN NOTE 4.
 
-For example, a function-extrema problem may involve all of the following:
+Given the resource limits of ESP32, complex scheduling, data processing, and AI inference are handled in the cloud. Devices focus on presenting learning content, user interaction, and offline study.
 
-```text
-Target
-Find the range of a parameter
+Device business APIs are implemented with Next.js, while real-time voice communication uses an independent WebSocket service built with Bun.
 
-Required Knowledge
-Functions
-Monotonicity
-Inequalities
+### Device management and synchronization
 
-Required Skill
-Separation of parameters and variables
-Case analysis
-Extremum analysis
+WQN provides versioned device APIs and data contracts, including:
 
-User Labels
-I didn't think of separating the parameter
-Calculation error
-Quadratic functions
-```
+| Service | Main responsibility |
+| --- | --- |
+| Device Control | Pairing, authentication, configuration, and synchronization control |
+| Problem Study | Distribution of problems, review, and synchronization of learning records |
+| Note Study | Distribution of notes, reading sessions, and record synchronization |
+| Word Study | Distribution of vocabulary, learning schedules, and record synchronization |
+| Todo | Task and status synchronization |
+| Image Processing | Image conversion and resource distribution for e-paper |
 
-WQN is currently building a more stable Mark structure across several distinct layers.
+The cloud maintains unified learning state and generates data packs according to device learning needs. Devices can use synchronized content offline and upload actual learning records when their network connection is restored.
 
-## Target
+See [Device & Study Contracts](./web/contracts/) for the relevant data contracts.
 
-Describes what the Problem ultimately requires the learner to accomplish.
+### AI services
 
-## Required Knowledge
+WQN Cloud provides three AI interaction modes for dedicated learning devices.
 
-Describes the knowledge that must be understood in order to solve the Problem.
+#### Flash
 
-## Required Skill
+Flash is designed for real-time interaction and is currently adapted primarily to StepFun real-time voice models.
 
-Describes the methods, strategies, and problem-solving abilities required to complete the Problem.
+The cloud uses WebSocket for bidirectional audio communication between devices and real-time voice models, handling model events, interaction state, learning context injection, and tool calls.
 
-## User Labels
+#### STD
 
-The user's own free-form labels.
+STD is designed for everyday learning assistance and supports language models with reasoning capabilities.
 
-Machines can help create structure, but they do not replace the learner's own judgment.
+The cloud handles speech recognition, model calls, streaming of reasoning and answers, and tool execution.
 
-For example:
+STD supports transcription confirmation, AI-initiated questions, and operation confirmation. Through progressive disclosure, it obtains relevant tools and learning context according to the task.
 
-```text
-I didn't think of separating the parameter
-I didn't think of drawing the auxiliary line
-Misread the question
-Made another calculation error
-The teacher already explained this
-```
+#### Agent
 
-This kind of information may not belong in a standardized knowledge taxonomy, but it can still be some of the most authentic and valuable learning feedback.
+Agent is designed for longer tasks and connects to a remote OpenCode Harness through the Agent Gateway.
 
-WQN therefore preserves both:
+The cloud translates protocols between the device and OpenCode, providing access to workspaces and sessions, history, streaming responses, tool-call information, AI-initiated questions, permission interactions, and task interruption.
 
-> **Machine-computable structure**
+Models, providers, MCP, Skills, and other settings are managed by the remote OpenCode environment. The device does not need to run the entire Agent Harness.
 
-and
+See the [WQN NOTE 4 firmware repository](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) for details on using the three AI modes.
 
-> **The user's own language.**
+### Device AI tools
+
+WQN provides an independent learning tool interface for device AI, allowing access to learning resources such as problems, notes, and Todo.
+
+The device AI tool interface differs from the MCP service for third-party clients in tool scope and interaction mechanisms, while sharing WQN Cloud's learning data, resource permissions, and operation consistency mechanisms.
+
+See [ESP32 Voice](./docs/ESP32_VOICE.md) for details.
 
 ---
 
-# Attempt Evidence
+## WQN NOTE 4
 
-Problem structure tells WQN:
+High school students in China often have limited access to general-purpose electronic devices such as phones and tablets at school. As a result, many digital learning tools are usable only outside school and are difficult to integrate into everyday school study.
 
-> What does this Problem require?
+WQN NOTE 4 is our dedicated learning device designed to address this problem.
 
-The actual Attempt tells WQN:
+WQN NOTE 4 is currently developed with ESP32-S3 and an e-paper display. It provides learning task information, timers, vocabulary review, note and problem review, Todo, and three AI modes: Flash, STD, and Agent.
 
-> What happened this time?
+We hope it can bring parts of WQN's learning capabilities into schools while minimizing disruption to normal study. Actual use must comply with the school's rules.
 
-A single Attempt can leave learning evidence such as:
+**WQN NOTE 4 has no entertainment features, and never will.**
 
-```text
-Knowledge understood, but failed to recognize when to apply it
+For details on the device, hardware design, firmware, and usage, see:
 
-Can separate the parameter, but missed part of the case analysis
-
-Method correct, final calculation incorrect
-
-Can complete the problem independently after viewing a hint
-
-Could not solve it the first time, completed it independently the second time
-```
-
-Only after this Evidence accumulates over time can WQN begin to answer questions such as:
-
-* Which knowledge areas remain weak over the long term?
-* Which Skills repeatedly fail to be activated when needed?
-* Which mistakes are merely occasional calculation errors?
-* Which Problems are improving through review?
-* What is most worth reviewing next?
-
-This is also the foundation for future Insights and learning scheduling.
+[WQN NOTE 4 — Firmware Repository](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware)
 
 ---
 
-# Review
+## Architecture
 
-Problems can enter structured Review Sessions.
+WQN separates learning data, business services, and client interactions.
 
-The review process can record:
+WQN Cloud manages learning content, user permissions, review scheduling, learning insights, AI services, and cross-device data consistency. The Web, App, MCP clients, and dedicated learning devices provide interactions suited to their respective contexts.
 
-* The current Problem
-* The user's Attempt
-* Correct / incorrect result
-* Self-assessment
-* Whether the answer and explanation were viewed
-* Session state
-* Historical review behavior
-* Device-side review progress
+### Technology stack
 
-Review is not simply:
+| Module | Technology |
+| --- | --- |
+| Runtime | Node.js 24, Bun |
+| Web Framework | Next.js 16 |
+| Language | TypeScript |
+| UI | React, Tailwind CSS, shadcn/ui |
+| Rich Text | TipTap |
+| Mathematics | KaTeX |
+| Database | PostgreSQL |
+| Backend | Supabase |
+| Authentication | Supabase Auth, OAuth |
+| Object Storage | Supabase Storage |
+| Data Validation | Zod |
+| AI Integration | MCP, OpenCode, multi-provider AI services |
+| Learning Scheduling | FSRS |
+| Testing | Vitest, Playwright, database and Android tests |
+| Deployment | Docker, Docker Compose |
 
-> "Do an old problem again."
+See the repository source code, dependency lockfiles, and environment templates for exact dependency versions and service configuration.
 
-Its more important role is to continuously generate new learning evidence.
+### Self-hosting and development
 
-```text
-Problem
-   │
-   ▼
-Attempt
-   │
-   ▼
-Evidence
-   │
-   ▼
-Review
-   │
-   └──────────┐
-              ▼
-          New Attempt
-              │
-              ▼
-        Updated Evidence
-```
+WQN supports self-hosting.
 
-Learning state is therefore not a static label, but a continuously changing history.
+Developers can work with a local Supabase environment, or run WQN Cloud using independent Supabase services and Docker containers as appropriate to their deployment needs.
 
----
+AI providers, Agent Gateway, and real-time voice features require configuration of the relevant service endpoints and credentials.
 
-# Statistics & Insights
+Before developing or deploying, read the following documentation:
 
-WQN already includes Statistics and Insights capabilities for observing long-term learning activity.
+- [CONTRIBUTING.md](./CONTRIBUTING.md) — development environment and contribution guidelines.
+- [CHANGELOG.md](./CHANGELOG.md) — project changes.
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — system architecture.
+- [docs/](./docs/) — technical documentation.
+- [web/contracts/](./web/contracts/) — device and learning service data contracts.
+- [deploy/](./deploy/) — deployment resources.
 
-These include:
+## Project status
 
-* Learning activity records
-* Study streaks
-* Problem states
-* Cumulative progress
-* Notebook comparisons
-* Review Session data
-* Recent activity
-* Learning trends
+WQN remains under active development and is being tested through actual study.
 
-Statistics is better at answering:
+We continue to refine the product based on student feedback, improving the knowledge registry, Agent marking, learning insights, review scheduling, and cross-device learning experience.
 
-> **What happened?**
+Some features remain experimental, and capabilities may differ between releases and validation branches. Refer to the source code, formal data contracts, and change records of the corresponding version for exact implementation details.
 
-Insights is moving in another direction:
+## Related repositories
 
-> **Why did it happen?**
+| Repository | Description |
+| --- | --- |
+| [Wrong-Question-Notebook](https://github.com/helemazuba-boop/Wrong-Question-Notebook) | WQN Cloud, Web, App, MCP, Skills, and device cloud services. |
+| [wqn-zectrix-note4-firmware](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) | WQN NOTE 4 firmware. |
+| [WQN-Knowledge-Registry](https://github.com/helemazuba-boop/WQN-Knowledge-Registry) | WQN's standardized subject knowledge, problem-solving skills, and problem types. |
 
-Ultimately, Insights should not simply be more charts.
+## Upstream project and acknowledgements
 
-It should be able to combine:
+WQN originated from [mrmagic2020/Wrong-Question-Notebook](https://github.com/mrmagic2020/Wrong-Question-Notebook).
 
-```text
-Problems
-Attempts
-Marks
-User Labels
-Review History
-```
+The original project established WQN's earliest Web application, wrong-question management, problem sets, and review system. Building on that foundation, the current project extends the problem model, knowledge registry, learning scheduling, AI integration, and dedicated learning device capabilities to better serve high school students' actual learning needs.
 
-to help users understand their own learning state.
+We thank the original project and all contributors, as well as the students and teachers who participated in testing and provided feedback during actual study.
 
----
-
-# AI
-
-AI plays an assistive role in WQN.
-
-AI can currently participate in:
-
-* Image-based Problem recognition
-* Structured content extraction
-* Learning-content processing
-* Voice AI
-* Agent / MCP workflows
-* Future Mark-assisted labeling and Insights
-
-WQN does not treat AI output as an immutable fact.
-
-For a learning system:
-
-> **User feedback is often more important than machine judgment.**
-
-Machines are well suited to:
-
-* Reducing data-entry cost
-* Providing candidate structures
-* Handling large amounts of repetitive work
-* Finding patterns in historical data
-
-But the final learning data should still allow users to inspect, correct, and override machine-generated results.
-
----
-
-# Discovery
-
-WQN includes a Discovery system for public Problem Sets.
-
-It supports:
-
-* Public / Unlisted content
-* Full-text search
-* Category filters
-* Creator pages
-* Favorites
-* Browsing
-* Likes
-* Copy
-* Reporting and content moderation
-
-The goal of Discovery is not merely:
-
-> Sharing a set of problems.
-
-It is also the foundation of WQN's content ecosystem.
-
-In the future, Problems, Problem Sets, learning materials, and learning experiences organized by different users can form a more open content network while preserving the boundaries of each user's private learning data.
-
----
-
-# Word Study
-
-WQN also includes an independent Word Study learning workflow.
-
-The cloud is responsible for:
-
-* Word data
-* Decks
-* Learning state
-* Review Progress
-* Sessions
-* Data synchronization
-
-Web, MCP, and Note4 can provide different ways to interact with the same Word Study data.
-
-Word Study is therefore not merely a local add-on feature of Note4.
-
-It is one of the learning capabilities provided by WQN Cloud.
-
----
-
-# Device Platform
-
-WQN Cloud includes a versioned Device API and formal data contracts for physical learning devices.
-
-The related infrastructure currently covers:
-
-* Device pairing
-* Temporary Display Code
-* Bootstrap
-* Synchronization
-* Device identity authentication
-* Credential Provisioning
-* Token Rotation
-* Request idempotency
-* Review Progress
-* Note Study
-* Word Study
-* Voice AI
-
-Device Credential Provisioning uses:
-
-```text
-P-256 ECDH
-    ↓
-HKDF
-    ↓
-AES-GCM
-```
-
-Device Tokens are stored server-side as SHA-256 Digests rather than plaintext Tokens.
-
-This allows WQN to treat physical devices such as Note4 as first-class clients, rather than as ESP32 demos that simply call a few HTTP APIs.
-
----
-
-# Voice AI
-
-Supported devices can use Voice AI through WQN Cloud.
-
-```text
-Device
-  │
-  │ PCM Audio
-  ▼
-WQN Cloud
-  │
-  ├── Authentication
-  ├── Audio Validation
-  ├── ASR
-  ├── AI Provider
-  ├── LLM
-  └── Streaming
-        │
-        ▼
-      Device
-```
-
-The server is responsible for:
-
-* Audio validation
-* ASR
-* AI Provider
-* LLM requests
-* Streaming
-* Thinking / Reasoning Events
-* Authentication
-* Rate Limit
-* Body Size Limit
-* Provider Error Handling
-
-Complex Provider logic therefore does not need to be embedded in the ESP32.
-
-The device only needs to interact with a stable WQN protocol.
-
----
-
-# Cloud / Client Architecture
-
-WQN clearly separates long-term learning data, service capabilities, and client interaction.
-
-```text
-┌────────────────────────────────────────────────────┐
-│                     WQN Cloud                      │
-│                                                    │
-│ Learning Data    Review State       AI Services   │
-│      │                │                  │         │
-│      ├──── API / MCP / Auth / Sync ──────┤         │
-│      │                │                  │         │
-│ PostgreSQL         Insights          ASR / LLM     │
-│ Supabase           Scheduling        Providers     │
-└─────────────────────────┬──────────────────────────┘
-                          │
-             ┌────────────┼────────────┐
-             │            │            │
-             ▼            ▼            ▼
-          WQN Web      AI Agents     WQN Note4
-          Browser         MCP          Device
-```
-
-The server is responsible for:
-
-* Users and permissions
-* Learning data
-* Problem / Attempt
-* Review state
-* AI Provider
-* MCP
-* Device API
-* Data synchronization
-* Data consistency
-* Insights
-* Long-term learning history
-
-Clients are responsible for providing interaction methods suited to different environments.
-
-WQN therefore does not require any single client to become the center of the entire system.
-
-What truly persists is:
-
-> **The learning data itself.**
-
----
-
-# Current Capabilities
-
-WQN is under rapid development.
-
-The major capabilities that currently exist include:
-
-### Content
-
-* Notebook
-* GaoKao-compatible Problem
-* Tag
-* Rich Text
-* LaTeX
-* Images and attachments
-* Problem Set
-* Smart Set
-
-### Learning
-
-* Review Session
-* Attempt
-* Statistics
-* Insights
-* Word Study
-* Todo
-
-### AI
-
-* AI Problem Extraction
-* Voice AI
-* Provider-backed AI Services
-* MCP Agent workflows
-
-### Community
-
-* Discovery
-* Public Problem Set
-* Creator Profile
-* Favorites
-* Likes
-* Copy
-* Reporting and moderation
-
-### Clients
-
-* WQN Web
-* WQN MCP
-* WQN Note4
-
-### Device Infrastructure
-
-* Device Control v3
-* Note Study v1
-* Word Study v1
-* Pairing
-* Bootstrap
-* Sync
-* Credential Provisioning
-* Device Authentication
-* Token Rotation
-
----
-
-# Shared Learning System
-
-WQN's core learning subsystems are now complete and in active use.
-
-```text
-WQN Web ◄────► WQN MCP ◄────► WQN Note4
-      │             │               │
-      └───────── WQN Cloud ──────────┘
-              Learning Data
-```
-
-## Canonical Mark Registry
-
-WQN maintains a versioned Knowledge Registry containing the canonical definitions of all Knowledge and Skill marks.
-
-* 76 canonical Skills across active subjects
-* Profile-neutral retrieval documents (provider-independent)
-* Immutable lock: source SHA, content SHA-256, schema version
-* Mark stability guaranteed by the Registry, not by ad-hoc LLM output
-
-## Skill Retrieval (RAG)
-
-Skill retrieval selects the top-10 candidate Skills from the Registry for a given Problem, providing the LLM with a closed candidate space for objective marking.
-
-* **Qwen profile** (`skill-rag-qwen37-v1`): Qwen3-Embedding-4B, 2560-dim float
-* **Exact cosine top-10**: normalized matrix dot product, no approximation
-* **Query allowlist**: Problem title, content, part prompts, and visible choices only — answer/solution/personal evidence are structurally excluded
-* **Subject-scoped**: candidates are filtered to the Problem's subject
-
-## Objective Marking
-
-Given the retrieved candidate set, an LLM produces structured Mark assignments:
-
-* `assignments[]` — selected Knowledge and Skill marks (from the current candidate set only)
-* `skill_resolution` — `selected` | `no_applicable` | `unresolved`
-* `unresolved[]` — reasons when the LLM cannot determine applicability
-
-Objective Marking is additive: it never modifies existing Knowledge/Skill marks without explicit commit validation.
-
-## Annotation Lifecycle
-
-Each Problem Mark annotation run follows a durable claim–prepare–commit protocol:
-
-* **Claim**: atomically claim pending annotations with a lease token
-* **Prepare**: load context, run Skill retrieval, run Objective Marking
-* **Commit**: CAS-style validation — stale lease, wrong profile fingerprint, or invalid candidate keys all reject the commit
-* **Generation-tagged lease renewal**: each renewal RPC call rotates the `lease_token`, making old tokens invalid
-
-## Batch Processing and Wake
-
-A shared bounded batch worker powers both the cron route and the per-Problem annotation path:
-
-* **Concurrency cap**: ≤5 concurrent claims per batch
-* **Deadline budget**: configurable `deadlineMs` to bound total runtime
-* **Claim limit**: capped at the database RPC maximum (50) to avoid overwhelming the worker
-* **Cron route**: `GET /api/cron/problem-marks-annotate`, protected by `CRON_SECRET` Bearer auth
-* **after() wake**: Problem create and objective-field PATCH both trigger a best-effort annotation wake via Next.js `after()`
-* **Generation-tagged renewal**: long-running batches renew leases between steps; a stale renewal immediately stops the claim — the old worker can never commit
-
-## FSRS Anti-corruption
-
-FSRS scheduling is a pure function of the **human-final Rating stream** only.
-
-* Identical Rating timelines → byte-identical FSRS cards and due dates, regardless of Marks
-* `PreparedProjection` uses strict Zod — structurally rejects any Marks/RAG payload
-* Dependency guard: `lib/fsrs/**` must never import `problem-marks`, `retrieval`, `rag`, `attribution`, or `radar`
-
----
-
-WQN is continuing to evolve, with active development in several areas:
-
-* FSRS parameter optimization and per-subject calibration
-* NVIDIA embedding profile (2048-dim) as an alternative to Qwen
-* Note Study reading loop and retention scheduling
-* Word Study full lifecycle completion
-* Additional MCP tools for cross-domain workflows
-* Insights depth (causal attribution, learning-state trajectories)
-
----
-
-# Tech Stack
-
-| Layer        | Technology                         |
-| ------------ | ---------------------------------- |
-| Runtime      | Node.js 24+                        |
-| Framework    | Next.js 16                         |
-| Language     | TypeScript                         |
-| UI           | React / Tailwind CSS / shadcn/ui   |
-| Rich Text    | TipTap                             |
-| Math         | KaTeX                              |
-| Database     | PostgreSQL                         |
-| Backend      | Supabase                           |
-| Auth         | Supabase Auth                      |
-| Storage      | Supabase Storage                   |
-| Validation   | Zod                                |
-| CAPTCHA      | Cloudflare Turnstile               |
-| Charts       | Chart.js                           |
-| Tables       | TanStack Table                     |
-| Testing      | Vitest                             |
-| Code Quality | ESLint / Prettier                  |
-
-WQN's AI, MCP, and device services are still evolving rapidly.
-
-For exact dependency versions and Provider configuration, refer to:
-
-* `web/package.json`
-* `web/env.example`
-* `CHANGELOG.md`
-
----
-
-# Getting Started
-
-## Requirements
-
-You will need:
-
-* Node.js 24+
-* npm
-* Docker
-* Supabase CLI
-
-## Clone
-
-```bash
-git clone https://github.com/helemazuba-boop/Wrong-Question-Notebook.git
-cd Wrong-Question-Notebook/web
-```
-
-## Install Dependencies
-
-```bash
-nvm use
-npm install
-```
-
-## Start Local Supabase
-
-```bash
-npx supabase start
-```
-
-## Configure Environment Variables
-
-```bash
-cp env.example .env.local
-```
-
-Fill in the environment variables required by the services you intend to use.
-
-## Start the Development Server
-
-```bash
-npm run dev
-```
-
-For the complete development environment, database workflow, code-quality requirements, and contribution guidelines, see:
-
-[`CONTRIBUTING.md`](./CONTRIBUTING.md)
-
----
-
-# Repository Structure
-
-```text
-Wrong-Question-Notebook/
-├── web/
-│   ├── app/
-│   │   ├── [locale]/          # Web application pages
-│   │   └── api/               # Web / AI / Device API
-│   │
-│   ├── components/            # UI and business components
-│   ├── contracts/             # Device contracts: schema, manifest, fixtures
-│   │   ├── agent-gateway-v0/
-│   │   ├── device-control-v3/
-│   │   ├── note-study-v1/
-│   │   ├── problem-ingestion-v1/
-│   │   ├── problem-study-v1/
-│   │   └── word-study-v1/
-│   │
-│   ├── lib/                   # Core logic
-│   ├── messages/              # i18n
-│   ├── public/                # Static assets
-│   ├── server/                # Server-side components
-│   └── supabase/              # Database and migrations
-│
-├── deploy/                    # Deployment resources
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-└── LICENSE
-```
-
-The README is responsible only for introducing WQN as a system.
-
-More specific implementation details, protocol definitions, and engineering constraints should live near the corresponding source code, Contracts, and dedicated documentation.
-
----
-
-# Project Status
-
-WQN's core learning subsystems — Mark registry, Skill retrieval, Objective Marking, FSRS review scheduling, annotation lifecycle, Device Control v3, and the WQN Note4 firmware — are all implemented and connected.
-
-Active development continues in:
-
-* FSRS parameter optimization and per-subject calibration
-* NVIDIA embedding profile (2048-dim) as an alternative to Qwen
-* Note Study reading loop and retention scheduling
-* Word Study full lifecycle completion
-* Additional MCP tools for cross-domain workflows
-* Insights depth (causal attribution, learning-state trajectories)
-
-The data model continues to evolve as real learning workflows validate design decisions. The Device API will continue to be versioned. Some modules remain experimental.
-
-For important implementation changes, see:
-
-[`CHANGELOG.md`](./CHANGELOG.md)
-
----
-
-# Contributing
-
-Contributions are welcome in areas such as:
-
-* Bug fixes
-* Performance improvements
-* Documentation
-* MCP
-* Device
-* Data synchronization
-* Learning algorithms
-* Problem processing
-* UI / UX
-* Clear and verifiable new features
-
-Before getting started, please read:
-
-[`CONTRIBUTING.md`](./CONTRIBUTING.md)
-
-For larger changes involving any of the following core structures:
-
-* Problem Model
-* Attempt
-* Mark
-* Insights
-* Review Scheduling
-* MCP
-* Device Protocol
-
-it is recommended to discuss the data model and behavioral boundaries before moving into implementation.
-
----
-
-# Upstream Project & Acknowledgements
-
-WQN originated from:
-
-[`mrmagic2020/Wrong-Question-Notebook`](https://github.com/mrmagic2020/Wrong-Question-Notebook)
-
-The original project established WQN's earliest Web application, Notebook, Problem management, Problem Set, and review foundations.
-
-The current project continues to build on that foundation and has gradually expanded into:
-
-* GaoKao-compatible Problem model
-* MCP
-* AI Agent integration
-* Attempt and learning evidence
-* Insights
-* Word Study
-* Physical learning devices
-* Device API
-* Offline learning
-* Voice AI
-* Long-term learning data infrastructure
-
-Thanks to the original project and all contributors for establishing the foundation.
-
----
-
-# License
+## License
 
 This project is released under the **GNU General Public License v3.0**.
 
-See:
-
-[`LICENSE`](./LICENSE)
-
----
-
-<p align="center">
-  <strong>A wrong question is not the end of the learning process.</strong><br />
-  <strong>It is evidence for the next learning decision.</strong>
-</p>
+See [LICENSE](./LICENSE) for details.
