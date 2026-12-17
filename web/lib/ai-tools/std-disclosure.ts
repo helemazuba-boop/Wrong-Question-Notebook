@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { visualSchema, type VisualTurn } from '../ai-visual';
 import type { ToolExecutor } from '../sse-pipeline-chat';
 import { VOICE_CONVERSATION_CACHE_TTL_MS } from '../esp32-ai-conversation-store';
 import { findCatalogTool } from '../mcp/tool-catalog';
@@ -8,6 +9,12 @@ import { type VoiceTimeContext } from './voice-context';
 type ToolResult = Awaited<ReturnType<ToolExecutor>>;
 
 const abilities = {
+  ask_drawing_ability: {
+    description: '绘制教学插图、公式或完整图文讲义。',
+    guidance:
+      '使用静态 SVG 或 HTML 片段。正文最大 384×256 px，整页用 384×256。黑白绘制，正文文字宜 16px。HTML 使用行内样式，支持 flex、grid、段落和表格。禁止脚本、外部资源和字体引用。先画图，再在对应段落之间独立一行引用返回的 fig_N。除非需要图示，直接用文字回答。',
+    tools: ['render_visual'],
+  },
   ask_problem_ability: {
     description: '获取按本浏览、查找和读取错题的工具。',
     guidance:
@@ -88,6 +95,7 @@ export const stdVoiceSchemas = {
 };
 
 const discoverySchemas = {
+  ask_drawing_ability: z.strictObject({}),
   ask_problem_ability: z.strictObject({}),
   ask_notebook_ability: z.strictObject({}),
   ask_todo_ability: z.strictObject({}),
@@ -113,6 +121,11 @@ const businessTools = new Map(
   STD_AI_TOOLS.map(tool => [tool.function.name, tool])
 );
 for (const tool of [
+  fromSchema(
+    'render_visual',
+    '绘制插图或整页。窄图可选择左右位置，将紧随引用行的普通段落与图并排。',
+    visualSchema
+  ),
   fromSchema(
     'read_problem_at_position',
     '按指定错题本和真实题序直接读取完整题面。问“某本第几题”时优先用它。',
@@ -152,6 +165,7 @@ export function isStdWrite(name: string): boolean {
 }
 
 export interface StdDisclosureOptions {
+  visual?: VisualTurn;
   time: VoiceTimeContext;
   modelResult(name: string, result: ToolResult): ToolResult;
   notebookTargets(signal?: AbortSignal): Promise<unknown>;
@@ -203,6 +217,7 @@ export function createStdDisclosure(
     owner.deviceId,
     owner.conversationId,
     interactive,
+    Boolean(options.visual),
   ]);
   const previous = warm.get(key);
   const now = Date.now();
@@ -222,6 +237,9 @@ export function createStdDisclosure(
     warm.delete(warm.keys().next().value!);
 
   const entries = entryDefinitions
+    .filter(
+      tool => options.visual || tool.function.name !== 'ask_drawing_ability'
+    )
     .filter(
       tool => interactive || tool.function.name !== 'ask_notebook_ability'
     )
@@ -266,6 +284,8 @@ export function createStdDisclosure(
           },
         };
       }
+      if (name === 'ask_drawing_ability' && !options.visual)
+        return { ok: false, display: '当前设备不支持绘图' };
       if (loaded.has(name))
         return { ok: true, display: '已提供该能力，请直接使用工具。' };
       loaded.add(name);

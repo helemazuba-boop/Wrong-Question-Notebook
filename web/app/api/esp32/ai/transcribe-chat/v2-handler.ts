@@ -21,6 +21,7 @@ import {
   loadVoiceContext,
   loadVoiceTimeContext,
 } from '@/lib/ai-tools/voice-context-server';
+import { createVisualTurn } from '@/lib/ai-visual';
 import { STD_SYSTEM_PROMPT } from '@/lib/ai-tools/std-system-prompt';
 import type { StdDisclosureOptions } from '@/lib/ai-tools/std-disclosure';
 import { buildStdTools } from './std-tools';
@@ -267,8 +268,15 @@ export async function handleV2Streaming(
               operation.signal
             );
             const tools = buildStdTools({ ...toolContext, timeContext });
-            toolExecutor = tools.execute;
-            stdDisclosure = tools.disclosure;
+            const visual =
+              req.headers.get('x-wqn-ai-visual') === '1'
+                ? createVisualTurn(authResult)
+                : undefined;
+            stdDisclosure = { ...tools.disclosure, visual };
+            toolExecutor = (name, args, meta) =>
+              name === 'render_visual' && visual
+                ? visual.render(name, args, meta)
+                : tools.execute(name, args, meta);
             systemPrompt = resolvedConfig.stdSystemPrompt || STD_SYSTEM_PROMPT;
           } else {
             const voiceContext = await waitForVoiceOperation(
