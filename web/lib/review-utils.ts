@@ -18,6 +18,12 @@ type FilteredProblemRow = Database['public']['Tables']['problems']['Row'] & {
   matching_tags?: unknown;
 };
 
+function problemPartTypeFilter(types: FilterConfig['problem_types']): string {
+  return types
+    .map(type => `parts.cs.${JSON.stringify(JSON.stringify([{ type }]))}`)
+    .join(',');
+}
+
 /**
  * Query problems matching filter criteria for a smart problem set.
  * Follows the same query pattern as /api/problems GET endpoint.
@@ -64,7 +70,7 @@ export async function getFilteredProblems(
 
   // Filter by problem type
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   // Filter by last reviewed date
@@ -149,7 +155,7 @@ export async function getFilteredProblemsCount(
   }
 
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   if (filterConfig.days_since_review != null) {
@@ -218,7 +224,7 @@ export async function isFilteredProblemMember(
   }
 
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   if (filterConfig.days_since_review != null) {

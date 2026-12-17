@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VALIDATION_CONSTANTS } from '@/lib/constants';
 
 // External-only contracts. Do not import this module from the dependency-free
 // ESP32 catalog: that catalog is the intentionally preserved v1 projection.
@@ -15,6 +16,14 @@ const Nonblank = (max: number) => z.string().min(1).max(max).regex(/\S/);
 const OptId = Id.nullish();
 const Limit = (max: number) => z.number().int().min(1).max(max).optional();
 const Tags = z.array(Nonblank(30)).max(20);
+export const ProblemText = z
+  .string()
+  .max(VALIDATION_CONSTANTS.STRING_LIMITS.TEXT_BODY_MAX);
+// Keep empty placeholders from older clients in the operation fingerprint.
+const LegacyBlankSolution = z
+  .literal('')
+  .nullish()
+  .describe('兼容旧客户端的空占位。新增解析请走 submit_problem_update 审核。');
 const PartType = z.enum([
   'single_choice',
   'multi_choice',
@@ -34,7 +43,7 @@ const DraftPart = z.strictObject({
   index: z.number().int().min(1).max(10),
   label: z.string().max(16).nullish(),
   type: PartType,
-  content: z.string().max(5000),
+  content: ProblemText,
   full_marks: z.number().int().min(0).max(150).nullish(),
   mcq_choices: z.array(Choice).max(10),
   answer_hint: AnswerHint.nullish(),
@@ -48,7 +57,7 @@ const Confidence = z.strictObject({
 export const CreateProblemArgs = z.strictObject({
   request_id: RequestId,
   title: Nonblank(200),
-  content: z.string().max(5000),
+  content: ProblemText,
   parts: z.array(DraftPart).min(1).max(10),
   suggest_image_asset: z
     .boolean()
@@ -59,7 +68,7 @@ export const CreateProblemArgs = z.strictObject({
   problem_set_id: OptId,
   tags: Tags.optional(),
   confidence: Confidence.optional(),
-  solution_text: z.string().max(5000).nullish(),
+  solution_text: LegacyBlankSolution,
   initial_idea_draft: Nonblank(4000).optional(),
 });
 
@@ -74,7 +83,7 @@ const StoredPart = z.strictObject({
   type: PartType,
   label: z.string().max(16).nullish(),
   full_marks: z.number().int().min(0).max(150).nullish(),
-  content: z.string().max(5000),
+  content: ProblemText,
   correct_answer: z.string().max(5000).nullish(),
   mcq_choices: z.array(Choice).max(10).optional(),
   answer_config: z.record(z.string(), z.json()).nullish(),
@@ -88,10 +97,10 @@ const ExamSource = z.strictObject({
 });
 export const ProblemChanges = z.strictObject({
   title: Nonblank(200).optional(),
-  content: z.string().max(5000).optional(),
+  content: ProblemText.optional(),
   subject_id: Id.optional(),
   parts: z.array(StoredPart).min(1).max(10).optional(),
-  solution_text: z.string().max(5000).nullable().optional(),
+  solution_text: ProblemText.nullable().optional(),
   assets: z.array(AssetReference).max(100).optional(),
   solution_assets: z.array(AssetReference).max(100).optional(),
   tag_ids: z.array(Id).max(100).optional(),
@@ -448,7 +457,7 @@ const inputs = {
     ...readSubject,
     problem_set_id: OptId,
     initial_idea_draft: Nonblank(4000).optional(),
-    solution_text: z.string().max(5000).nullish(),
+    solution_text: LegacyBlankSolution,
   }),
   update_notebook_note: z.strictObject({
     ...base,

@@ -56,7 +56,8 @@ async function manifest(req: NextRequest) {
       auth.userId,
       getEsp32RequestOrigin(req),
       cursor,
-      parsed.data.limit
+      parsed.data.limit,
+      auth.wordLanguage
     );
     const payload = createV3SuccessPayload(requestId, data);
     wordManifestSuccessSchema.parse(payload);

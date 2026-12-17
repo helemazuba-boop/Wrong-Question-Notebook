@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readV2, problemText, projectLegacy } from '@/lib/mcp/v2-readers';
 import { convertMathTextToTipTapHtml } from '@/lib/math-to-tiptap';
 import type { McpToolContext } from '@/lib/mcp/tool-registry';
+import type { FilterConfig } from '@/lib/types';
 const { filtered, count, decks, notebooks, noteSession } = vi.hoisted(() => ({
   filtered: vi.fn(),
   count: vi.fn(),
@@ -36,6 +37,7 @@ function ctx(rows: any[]) {
     Promise.resolve({ data: rows, error: null, count: rows.length }).then(r);
   return {
     userId: uid,
+    origin: 'https://wqn.example',
     supabase: {
       from: () => b,
       storage: {
@@ -156,6 +158,28 @@ describe('v2 workflow reads', () => {
       problemText('<p>x</p><div data-type="block-math" data-latex="y=2"></div>')
     ).toContain('$$y=2$$');
   });
+  it('reads legacy problems with a missing stem or solution', async () => {
+    const data = await readV2(
+      ctx([
+        {
+          id,
+          subject_id: uid,
+          title: 'Only a part',
+          content: null,
+          solution_text: null,
+          parts: [{ index: 1, type: 'essay', content: '<p>Explain.</p>' }],
+        },
+      ]),
+      'get_problem_detail',
+      { problem_id: id }
+    );
+    expect(data.item).toMatchObject({
+      id,
+      content_html: '',
+      solution_html: '',
+      parts: [{ content_text: 'Explain.' }],
+    });
+  });
   it('counts smart sets by the same filter rather than their empty membership table', async () => {
     count.mockResolvedValue(12);
     const context = ctx([
@@ -203,8 +227,45 @@ describe('v2 workflow reads', () => {
       id,
       expect.objectContaining({ days_since_review: 7 }),
       undefined,
-      { offset: 20, limit: 10 }
+      { offset: 20, limit: 10 },
+      { columns: 'id,title,subject_id,status,updated_at' }
     );
+  });
+
+  it('filters smart set members and counts by types in stored parts', async () => {
+    const queries =
+      await vi.importActual<typeof import('@/lib/review-utils')>(
+        '@/lib/review-utils'
+      );
+    const from = vi.fn();
+    const builder = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      or: vi.fn(),
+      order: vi.fn(),
+      range: vi.fn(),
+      then: (resolve: (result: object) => void) =>
+        Promise.resolve({ data: [], error: null, count: 0 }).then(resolve),
+    };
+    for (const method of ['select', 'eq', 'or', 'order', 'range'] as const)
+      builder[method].mockReturnValue(builder);
+    from.mockReturnValue(builder);
+    const client = { from } as unknown as McpToolContext['supabase'];
+    const filter: FilterConfig = {
+      tag_ids: [],
+      statuses: [],
+      problem_types: ['essay', 'short_answer'],
+      days_since_review: null,
+      include_never_reviewed: true,
+    };
+    await queries.getFilteredProblems(client, uid, id, filter, undefined, {
+      offset: 0,
+      limit: 20,
+    });
+    await queries.getFilteredProblemsCount(client, uid, id, filter);
+    const clause =
+      'parts.cs."[{\\"type\\":\\"essay\\"}]",parts.cs."[{\\"type\\":\\"short_answer\\"}]"';
+    expect(builder.or.mock.calls).toEqual([[clause], [clause]]);
   });
 
   it('shares equivalent exact counts only inside one request', async () => {

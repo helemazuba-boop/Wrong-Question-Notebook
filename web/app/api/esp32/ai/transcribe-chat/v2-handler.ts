@@ -9,7 +9,7 @@ import {
 } from '@/lib/esp32-device-auth';
 import { createSseResponse, SseWriter } from '@/lib/ai-stream';
 import { runStreamingPipeline } from '@/lib/sse-pipeline';
-import type { ToolExecutor } from '@/lib/sse-pipeline-chat';
+import type { ToolExecutor, StdChatObservation } from '@/lib/sse-pipeline-chat';
 import { logger } from '@/lib/logger';
 import { Esp32AiProviderError } from '@/lib/esp32-ai-provider';
 import {
@@ -17,7 +17,13 @@ import {
   type Esp32AiAsrProvider,
 } from '@/lib/esp32-ai-asr-selection';
 import { buildAiToolExecutor } from './v2-tools';
-import { loadVoiceContext } from '@/lib/ai-tools/voice-context-server';
+import {
+  loadVoiceContext,
+  loadVoiceTimeContext,
+} from '@/lib/ai-tools/voice-context-server';
+import { STD_SYSTEM_PROMPT } from '@/lib/ai-tools/std-system-prompt';
+import type { StdDisclosureOptions } from '@/lib/ai-tools/std-disclosure';
+import { buildStdTools } from './std-tools';
 import { createServiceClient } from '@/lib/supabase-utils';
 import { createVoiceInteractionGateway } from '@/lib/ai-tools/voice-interaction';
 import { STD_INTERACTION_PROMPT } from '@/lib/ai-tools/voice-tools';
@@ -52,6 +58,8 @@ export interface V2RuntimeConfig {
   audioUrlTtlMs: number;
   publicBaseUrl: string;
   systemPrompt: string;
+  stdProgressiveDisclosure?: boolean;
+  stdSystemPrompt?: string;
   asrProvider: Esp32AiAsrProvider;
   asrFallbackProvider: Esp32AiAsrProvider | null;
   stepfunApiKey: string;
@@ -66,6 +74,7 @@ export interface V2RequestContext {
   authResult: Esp32DeviceAuthContext;
   audio: ArrayBuffer;
   confirmedText?: string;
+  stdObservation?: StdChatObservation;
 }
 
 const DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
@@ -155,6 +164,10 @@ export function loadV2RuntimeConfig(): V2RuntimeConfig {
       300000
     ),
     publicBaseUrl: publicBaseUrl,
+    stdProgressiveDisclosure:
+      process.env.WQN_ESP32_STD_PROGRESSIVE_DISCLOSURE === 'true',
+    stdSystemPrompt:
+      process.env.WQN_ESP32_STD_SYSTEM_PROMPT?.trim() || STD_SYSTEM_PROMPT,
     systemPrompt:
       process.env.WQN_ESP32_AI_SYSTEM_PROMPT ||
       'You are a learning assistant on a WQN e-ink notebook.',
@@ -212,33 +225,32 @@ export async function handleV2Streaming(
           resolvedConfig.asrTimeoutMs + resolvedConfig.llmTimeoutMs,
         writer.signal
       );
+      const startedAt = performance.now();
       let stage = 'context';
       try {
         let toolExecutor: ToolExecutor | undefined;
+        let stdDisclosure: StdDisclosureOptions | undefined;
         let systemPrompt = resolvedConfig.systemPrompt;
+        const confirmedStd =
+          Boolean(requestContext?.confirmedText) &&
+          req.headers.get('x-wqn-ai-tier') === 'std';
         if (authResult.userId) {
-          const voiceContext = await waitForVoiceOperation(
-            loadVoiceContext({
-              userId: authResult.userId,
-              supabase: createServiceClient({ signal: operation.signal }),
-            }),
-            operation.signal
-          );
-          systemPrompt = appendAiToolPrompt(systemPrompt, voiceContext);
+          const owner = {
+            userId: authResult.userId,
+            supabase: createServiceClient({ signal: operation.signal }),
+          };
           const interactive = req.headers.get('x-wqn-ai-interaction') === '1';
-          if (interactive) systemPrompt += '\n' + STD_INTERACTION_PROMPT;
           const requestId = req.headers.get('x-wqn-request-id') ?? randomUUID();
-          toolExecutor = buildAiToolExecutor({
+          const toolContext = {
             userId: authResult.userId,
             conversationId: req.headers.get('x-wqn-conversation-id'),
             deviceId: authResult.deviceId,
             requestId,
             requireConfirmation: true,
-            notebooks: voiceContext.notebooks,
             interaction: interactive
               ? createVoiceInteractionGateway(
                   {
-                    userId: authResult.userId,
+                    userId: owner.userId,
                     deviceId: authResult.deviceId,
                     origin: '',
                     supabase: createServiceClient(),
@@ -248,8 +260,29 @@ export async function handleV2Streaming(
                   operation.remainingMs
                 )
               : undefined,
-            timeContext: voiceContext,
-          });
+          };
+          if (confirmedStd && resolvedConfig.stdProgressiveDisclosure) {
+            const timeContext = await waitForVoiceOperation(
+              loadVoiceTimeContext(owner),
+              operation.signal
+            );
+            const tools = buildStdTools({ ...toolContext, timeContext });
+            toolExecutor = tools.execute;
+            stdDisclosure = tools.disclosure;
+            systemPrompt = resolvedConfig.stdSystemPrompt || STD_SYSTEM_PROMPT;
+          } else {
+            const voiceContext = await waitForVoiceOperation(
+              loadVoiceContext(owner),
+              operation.signal
+            );
+            systemPrompt = appendAiToolPrompt(systemPrompt, voiceContext);
+            if (interactive) systemPrompt += '\n' + STD_INTERACTION_PROMPT;
+            toolExecutor = buildAiToolExecutor({
+              ...toolContext,
+              notebooks: voiceContext.notebooks,
+              timeContext: voiceContext,
+            });
+          }
         }
         stage = 'pipeline';
         await runStreamingPipeline({
@@ -288,7 +321,9 @@ export async function handleV2Streaming(
           audioUrlTtlMs: resolvedConfig.audioUrlTtlMs,
           publicBaseUrl: resolvedConfig.publicBaseUrl,
           systemPrompt,
-          toolExecutor: toolExecutor,
+          toolExecutor,
+          stdDisclosure,
+          observeStdChat: requestContext?.stdObservation,
           asrProvider: resolvedConfig.asrProvider,
           asrFallbackProvider: resolvedConfig.asrFallbackProvider,
           stepfunApiKey: resolvedConfig.stepfunApiKey,
@@ -339,6 +374,15 @@ export async function handleV2Streaming(
           });
         }
       } finally {
+        const observation = requestContext?.stdObservation;
+        if (observation) {
+          logger.info('STD device chat transfer', {
+            stdRequestId: observation.requestId,
+            deviceRequestBytes: observation.requestBytes,
+            deviceResponseBytes: writer.bytesWritten,
+            elapsedMs: Math.round(performance.now() - startedAt),
+          });
+        }
         operation.dispose();
       }
       if (writer.isClosed()) {

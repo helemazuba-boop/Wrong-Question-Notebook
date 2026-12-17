@@ -66,6 +66,11 @@ export class SseEventIdGenerator {
  */
 export class SseWriter {
   private closed = false;
+  private written = 0;
+
+  get bytesWritten(): number {
+    return this.written;
+  }
 
   constructor(
     private readonly controller: ReadableStreamDefaultController<Uint8Array>,
@@ -79,7 +84,9 @@ export class SseWriter {
     const id = opts.explicitId ?? this.idGenerator.take();
     const frame = formatSseFrame({ event, id, data });
     try {
-      this.controller.enqueue(encoder.encode(frame));
+      const bytes = encoder.encode(frame);
+      this.controller.enqueue(bytes);
+      this.written += bytes.length;
     } catch {
       // controller may already be errored/closed if the device disconnected
       this.closed = true;
@@ -92,7 +99,9 @@ export class SseWriter {
   comment(text: string): void {
     if (this.closed) return;
     try {
-      this.controller.enqueue(encoder.encode(`: ${text}\n\n`));
+      const bytes = encoder.encode(`: ${text}\n\n`);
+      this.controller.enqueue(bytes);
+      this.written += bytes.length;
     } catch {
       this.closed = true;
       this.onDisconnect?.();

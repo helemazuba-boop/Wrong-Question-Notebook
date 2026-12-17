@@ -90,6 +90,7 @@ function queryBuilder(table: string) {
   });
   chain.eq = fluent;
   chain.neq = fluent;
+  chain.is = fluent;
   chain.lte = fluent;
   chain.or = fluent;
   chain.order = fluent;

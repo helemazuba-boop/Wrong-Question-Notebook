@@ -1,6 +1,12 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import StatisticsPageClient from './statistics-page-client';
+import { LearningContent } from '@/components/statistics/learning-content';
+import {
+  loadLearningReportActivity,
+  readLearningReportFilters,
+  type LearningReportActivity,
+} from '@/lib/learning-report-activity';
 import { createClient } from '@/lib/supabase/server';
 import { getAuthenticatedPrincipal } from '@/lib/supabase/auth-principal';
 import { unstable_cache } from 'next/cache';
@@ -33,6 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface StatisticsPagePayload {
   statistics: StatisticsData;
+  learningContent?: LearningReportActivity | null;
   insights: {
     digest: InsightDigest | null;
     isGenerating: boolean;
@@ -62,7 +69,9 @@ const emptyData: StatisticsData = {
   timezone: 'UTC',
 };
 
-async function loadStatistics(): Promise<StatisticsPagePayload> {
+async function loadStatistics(
+  filters: ReturnType<typeof readLearningReportFilters>
+): Promise<StatisticsPagePayload> {
   const supabase = await createClient();
   const { user } = await getAuthenticatedPrincipal(supabase);
   const userId = user?.id;
@@ -153,22 +162,38 @@ async function loadStatistics(): Promise<StatisticsPagePayload> {
     }
   );
 
-  const [statistics, insights] = await Promise.all([
+  const [statistics, insights, learningContent] = await Promise.all([
     cachedLoad(userId, userTz),
     loadInsightReportData(supabase, userId),
+    loadLearningReportActivity(supabase, userTz, filters),
   ]);
 
-  return { statistics, insights };
+  return { statistics, insights, learningContent };
 }
 
-export default async function StatisticsPage() {
-  const data = await loadStatistics();
+export default async function StatisticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const filters = readLearningReportFilters(await searchParams);
+  const data = await loadStatistics(filters);
   return (
     <StatisticsPageClient
       data={data.statistics}
       insightDigest={data.insights.digest}
       insightIsGenerating={data.insights.isGenerating}
       insightSubjects={data.insights.subjects}
-    />
+    >
+      {data.learningContent !== undefined && (
+        <LearningContent
+          data={data.learningContent}
+          days={filters.days}
+          kind={filters.kind}
+          timezone={data.statistics.timezone}
+          paged={filters.cursor !== undefined}
+        />
+      )}
+    </StatisticsPageClient>
   );
 }

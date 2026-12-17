@@ -8,6 +8,7 @@ import {
   problemPackRowSchema,
 } from '@/lib/problem-study-v1';
 import { registerDeviceImageArtifacts } from '@/lib/device-content-artifacts';
+import { convertMathTextToTipTapHtml } from '@/lib/math-to-tiptap';
 
 vi.mock('@/lib/device-content-artifacts', () => ({
   materializeDevicePackArtifact: vi.fn().mockResolvedValue('artifact.jsonl'),
@@ -168,6 +169,33 @@ function manualSetClient() {
 }
 
 describe('buildProblemPack', () => {
+  it('retains dense math from stored TipTap parts in the device pack', async () => {
+    const content = '$x^2$ '.repeat(340).trim();
+    const html = convertMathTextToTipTapHtml(content);
+    const { supabase } = makeClient({
+      problem_sets: [{ data: SET_ROW, error: null }],
+      problem_set_problems: [{ data: JUNCTION_ROWS, error: null }],
+      problems: [
+        {
+          data: [
+            {
+              ...PROBLEM_ROW,
+              parts: [{ index: 1, type: 'essay', content: html }],
+            },
+          ],
+          error: null,
+        },
+      ],
+    });
+    const pack = await buildProblemPack(supabase, USER_ID, SET_ID);
+    expect(html.length).toBeGreaterThan(5000);
+    expect(pack.entry_count).toBe(1);
+    const row = problemPackRowSchema.parse(
+      JSON.parse(pack.body.split('\n')[1])
+    );
+    expect(row.parts[0].content_text.match(/x\^2/g)).toHaveLength(340);
+  });
+
   it('builds a deterministic JSONL pack with meta + one row', async () => {
     const { supabase } = manualSetClient();
     const pack = await buildProblemPack(supabase, USER_ID, SET_ID);
