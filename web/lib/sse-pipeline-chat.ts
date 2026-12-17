@@ -42,6 +42,9 @@ import {
   VoiceOperationStopped,
 } from './voice-operation';
 
+import type { VisualDescriptor, VisualTurn } from './ai-visual';
+import { insertVisual, VisualReferences } from './visual-reference';
+
 export interface StdChatObservation {
   requestId: string;
   requestBytes: number;
@@ -116,6 +119,7 @@ export interface ToolExecutor {
     display: string;
     data?: unknown;
     action?: unknown;
+    visual?: VisualDescriptor;
     error?: { code: string; message: string; retryable?: boolean };
   }>;
 }
@@ -213,6 +217,7 @@ async function runChatWithinBudget(
   // here - it uses the realtime WS proxy with its own context management.
   const conversationId = input.conversationId || mintConversationId();
   const disclosureOptions = config.stdDisclosure;
+  const visual = disclosureOptions?.visual;
   const disclosure =
     disclosureOptions && toolExecutor && input.userId && input.deviceId
       ? createStdDisclosure(
@@ -275,7 +280,8 @@ async function runChatWithinBudget(
       tools,
       pusher,
       fullReply ? '' : fallbackNotice,
-      metrics
+      metrics,
+      visual
     );
     lastRequestId = response.requestId || lastRequestId;
     lastFinishReason = response.finishReason ?? lastFinishReason;
@@ -284,7 +290,12 @@ async function runChatWithinBudget(
       fullReply += response.content;
     }
     if (!response.toolCalls || response.toolCalls.length === 0) {
-      if (fullReply) disclosure?.finish();
+      if (visual) {
+        throwIfVoiceStopped(config.signal);
+        for (const ref of visual.visuals.keys())
+          insertVisual(visual, ref, pusher);
+      }
+      if (fullReply || visual?.used.size) disclosure?.finish();
       pusher.emitStage('chat_done', { elapsed_ms: Date.now() - startedAt });
       // Persist the completed (user, assistant) turn pair so the next turn
       // in this conversation has multi-turn context. Best-effort: appendTurns
@@ -308,7 +319,7 @@ async function runChatWithinBudget(
           config.signal
         );
       }
-      if (!fullReply) {
+      if (!fullReply && !visual?.used.size) {
         warnEmptyReply({
           model: config.model,
           finishReason: lastFinishReason,
@@ -480,11 +491,13 @@ async function runChatWithinBudget(
             }
           : {}),
       });
+      const { visual: rendered, ...modelResult } = result;
+      if (rendered) pusher.emitVisual('visual.ready', rendered);
       messages.push({
         role: 'tool',
         tool_call_id: call.id,
         content: JSON.stringify(
-          disclosureOptions?.modelResult(name, result) ?? result
+          disclosureOptions?.modelResult(name, modelResult) ?? modelResult
         ),
       });
       if (
@@ -569,7 +582,8 @@ async function fetchStreamingCompletion(
   tools: VoiceToolDefinition[] | undefined,
   pusher: PipelinePusher,
   replyPrefix: string,
-  metrics?: StdChatMetrics
+  metrics?: StdChatMetrics,
+  visual?: VisualTurn
 ): Promise<{
   requestId: string | null;
   content: string | null;
@@ -653,7 +667,8 @@ async function fetchStreamingCompletion(
       Boolean(tools?.length),
       replyPrefix,
       operation.signal,
-      metrics
+      metrics,
+      visual
     );
   } finally {
     operation.dispose();
@@ -674,7 +689,8 @@ async function consumeOpenAiSse(
   hasTools: boolean,
   replyPrefix: string,
   signal?: AbortSignal,
-  metrics?: StdChatMetrics
+  metrics?: StdChatMetrics,
+  visual?: VisualTurn
 ): Promise<ConsumedStream> {
   const reader = body.getReader();
   const releaseReader = cancelVoiceReaderOnAbort(reader, signal);
@@ -685,6 +701,7 @@ async function consumeOpenAiSse(
   let finishReason: string | null = null;
   const acc: AccumulatedToolCall[] = [];
   let firstDeltaEmitted = false;
+  const references = visual && new VisualReferences(visual, pusher);
   let usage: OaiChatChunk['usage'];
   let reasoningStarted = false;
   let reasoningDone = false;
@@ -728,7 +745,7 @@ async function consumeOpenAiSse(
       if (metrics) metrics.firstTextAt ??= performance.now();
       finishReasoning();
       if (!firstDeltaEmitted) {
-        pusher.openSentence();
+        if (!references) pusher.openSentence();
         // Add the fallback notice only with actual answer content, so a
         // reasoning-only/empty upstream cannot become a notice-only reply.
         if (replyPrefix) {
@@ -737,17 +754,20 @@ async function consumeOpenAiSse(
         }
         firstDeltaEmitted = true;
       }
-      pusher.appendDelta(delta.content);
-      content += delta.content;
+      if (references) content += references.push(delta.content);
+      else {
+        pusher.appendDelta(delta.content);
+        content += delta.content;
+      }
       pusher.emitStage('chat_streaming', { char_count: content.length });
     }
     if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
-      applyToolCallDelta(acc, delta.tool_calls);
+      applyToolCallDelta(acc, delta.tool_calls, visual ? 32 * 1024 : undefined);
     }
     if (choice.finish_reason) {
       finishReason = choice.finish_reason;
       finishReasoning();
-      if (firstDeltaEmitted) pusher.closeSentence();
+      if (firstDeltaEmitted && !references) pusher.closeSentence();
     }
   }
   try {
@@ -765,6 +785,10 @@ async function consumeOpenAiSse(
     releaseReader();
   }
   finishReasoning();
+  if (references) {
+    content += references.push('', true);
+    pusher.closeSentence();
+  }
   if (metrics && typeof usage?.prompt_tokens === 'number') {
     metrics.inputTokens += usage.prompt_tokens;
     metrics.usageReports++;
