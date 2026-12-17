@@ -49,6 +49,14 @@ const htmlContent = z
   .transform(html => sanitizeHtmlContent(html))
   .optional();
 
+// Problem text is serialized to TipTap HTML. An inline formula as short as
+// $x$ requires a full element, so the storage limit includes markup overhead.
+export const ProblemHtmlContent = z
+  .string()
+  .max(VALIDATION_CONSTANTS.STRING_LIMITS.TEXT_BODY_MAX * 20)
+  .transform(html => sanitizeHtmlContent(html))
+  .optional();
+
 // Derivation fields (image_id/display_path/preview_path) are written by the
 // server-side WQNI pipeline and round-tripped by clients on edit; they must
 // survive parsing or every save would orphan the derived objects.
@@ -178,7 +186,7 @@ export const ProblemPartSchema = z.object({
     .min(0)
     .max(PROBLEM_CONSTANTS.PARTS.MAX_FULL_MARKS)
     .optional(),
-  content: htmlContent,
+  content: ProblemHtmlContent,
   correct_answer: z
     .string()
     .max(VALIDATION_CONSTANTS.STRING_LIMITS.TEXT_BODY_MAX)
@@ -280,13 +288,13 @@ const ProblemWriteFields = z.object({
     .string()
     .min(VALIDATION_CONSTANTS.STRING_LIMITS.TITLE_MIN)
     .max(VALIDATION_CONSTANTS.STRING_LIMITS.TITLE_MAX),
-  content: htmlContent,
+  content: ProblemHtmlContent,
   parts: ProblemPartsSchema,
   source: ProblemSourceSchema,
   is_optional: z.boolean(),
   status: ProblemStatus,
   assets: z.array(Asset),
-  solution_text: htmlContent,
+  solution_text: ProblemHtmlContent,
   solution_assets: z.array(Asset),
   last_reviewed_date: z.string().optional(),
   tag_ids: z

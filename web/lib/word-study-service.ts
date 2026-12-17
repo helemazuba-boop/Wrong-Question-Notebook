@@ -10,6 +10,7 @@ import {
   loadVisibleWordPackDecksByIds,
 } from './word-packs';
 import { wakeWordProgressProjection } from './word-progress-wake';
+import type { WordStudyLanguage } from './word-language';
 import { getLocalMidnightAfterDays } from './timezone-utils';
 import {
   capDueNowCandidates,
@@ -333,7 +334,8 @@ export async function createWordStudySession(
   supabase: SupabaseClient<Database>,
   userId: string,
   deviceId: string | null,
-  input: CreateWordStudySessionRequest
+  input: CreateWordStudySessionRequest,
+  language: WordStudyLanguage | 'both' = 'en'
 ): Promise<WordStudySessionData> {
   const startedAt = Date.now();
   const requestFingerprint = fingerprintDeviceControlRequest(input);
@@ -382,9 +384,10 @@ export async function createWordStudySession(
     ? await loadVisibleWordPackDecksByIds(
         supabase,
         userId,
-        input.scope.deck_ids
+        input.scope.deck_ids,
+        language
       )
-    : await loadVisibleWordPackDecks(supabase, userId);
+    : await loadVisibleWordPackDecks(supabase, userId, language);
   const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
   const selectedDecks = input.scope.deck_ids.length
     ? input.scope.deck_ids.map(deckId => visibleById.get(deckId))
@@ -560,7 +563,8 @@ export async function loadWordStudyCandidatePage(
   userId: string,
   deviceId: string | null,
   sessionId: string,
-  input: WordCandidatePageRequest
+  input: WordCandidatePageRequest,
+  language?: WordStudyLanguage
 ): Promise<WordCandidatePageData> {
   const cursor = Number(input.cursor);
   if (!Number.isSafeInteger(cursor) || cursor < 0) {
@@ -624,6 +628,10 @@ export async function loadWordStudyCandidatePage(
       deck_id: item.deck_id,
       ordinal: Number(item.ordinal),
     }));
+  if (language) {
+    const deckIds = [...new Set<string>(items.map(item => item.deck_id))];
+    await assertDeviceVocabularyScope(supabase, userId, deckIds, language);
+  }
   if (
     items.some(
       (item: { ordinal: number }, index: number) =>
@@ -652,6 +660,27 @@ export async function loadWordStudyCandidatePage(
     items,
     has_more: nextCursor < candidateCount,
   });
+}
+
+export async function assertDeviceVocabularyScope(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  deckIds: string[],
+  language: WordStudyLanguage
+) {
+  const visible = await loadVisibleWordPackDecksByIds(
+    supabase,
+    userId,
+    deckIds,
+    language
+  );
+  if (visible.length !== deckIds.length) {
+    throw new WordStudyServiceError(
+      'WORD_SCOPE_NOT_VISIBLE',
+      'Word study scope is outside this device vocabulary',
+      404
+    );
+  }
 }
 
 export function isWordStudySessionSnapshotReadable(

@@ -31,6 +31,111 @@ export class McpV2Error extends Error {
     super(message);
   }
 }
+
+const failureMessages: Record<string, string> = {
+  account_inactive: '该账号当前不可用，请在 WQN 查看账号状态。',
+  content_too_long: '题干或解析超过 5000 字符，请缩短后提交。',
+  credential_unavailable: '当前授权已失效，请重新授权并查询原操作。',
+  database_error: 'WQN 资料暂时无法读取或保存。写入结果请查询原操作。',
+  deck_not_found: '词库不存在，请重新查询可访问的词库。',
+  duplicate_word: '该词条已存在，请先读取原词条。',
+  empty_changes: 'changes 至少包含一个可编辑字段。',
+  idea_revision_required: '请先读取该题的 expected_initial_idea_revision。',
+  invalid_answer_config: '答案配置不符合小题判题结构。',
+  invalid_answer_hint: '请核对印刷答案与小题类型或选项结构。',
+  invalid_choices: '请核对小题选项及其 ID。',
+  invalid_part_indexes: '小题序号必须从 1 连续递增。',
+  invalid_parts: '请核对小题题干、选项、序号和分值限制。',
+  invalid_problem_set: '请选择本人拥有的手动错题集。',
+  invalid_review_result: '复习结果无效，请核对用户实际报告的结果。',
+  item_not_in_session: '该资料不在当前会话，请读取当前学习项。',
+  legacy_unverified: '旧操作的结果无法确认，请先回读对应资料。',
+  linked_problem_not_owned: '请选择本人拥有的关联题目。',
+  notebook_not_found: '笔记本不存在，请重新查询已授权的笔记本。',
+  notebook_note_not_found: '笔记不存在，请重新查询笔记本中的笔记。',
+  notebook_permission_denied: '请在 WQN 确认该笔记本已授权所需操作。',
+  note_scope_not_visible: '请重新查询已授权的笔记本。',
+  note_study_unavailable: '笔记阅读状态暂不可用，请查询原会话。',
+  operation_lease_lost: '操作执行权已失效，请查询原 request_id。',
+  operation_unavailable: '操作状态暂不可用，请查询原 request_id。',
+  output_contract_error: 'WQN 返回的数据格式异常。写入结果请查询原操作。',
+  problem_not_found: '题目不存在，请重新查询本人题目。',
+  problem_not_visible: '该题不可访问，请重新查询本人题目。',
+  problem_set_not_found: '错题集不存在，请重新查询本人错题集。',
+  problem_set_not_owned_or_manual: '请选择本人拥有的手动错题集。',
+  proposal_rejected: '用户已拒绝本次提案。',
+  request_id_reused: '该 request_id 已用于不同输入；原操作未被重放。',
+  revision_conflict: '资料已更新，请回读最新版本后再提交提案。',
+  sequence_already_applied: '该学习步骤已有记录，请读取最新会话状态。',
+  sequence_gap: '学习步骤不连续，请读取当前学习项。',
+  session_not_active: '该会话当前未在进行，请查询会话状态。',
+  session_not_found: '学习会话不存在，请重新查询已有会话。',
+  solution_review_required:
+    '请在建题后使用 submit_problem_update 提交解析审核。',
+  stale_note_session: '笔记阅读会话已变化，请读取最新会话状态。',
+  stale_word_session: '词库学习会话已变化，请读取最新会话状态。',
+  subject_mismatch: '题目与错题集的科目不同。',
+  subject_not_found: '科目不存在，请核对科目。',
+  subject_not_owned: '请选择本人拥有的科目。',
+  todo_not_found: '待办不存在，请重新查询本人待办。',
+  todo_not_owned: '请选择本人拥有的待办。',
+  word_deck_not_found: '词库不存在，请重新查询可访问的词库。',
+  word_deck_permission_denied: '请在 WQN 确认该词库已授权所需操作。',
+  word_entry_exists: '该词条已存在，请先读取原词条。',
+  word_entry_not_found: '词条不存在，请重新查询授权词库中的词条。',
+  word_not_found: '词条不存在，请重新查询授权词库中的词条。',
+  word_scope_not_visible: '请重新查询已授权的词库。',
+  word_study_unavailable: '词库学习状态暂不可用，请查询原会话。',
+};
+
+function knownFailureMessage(code: string): string | undefined {
+  const key = code.toLowerCase();
+  return Object.hasOwn(failureMessages, key) ? failureMessages[key] : undefined;
+}
+
+export function mcpFailure(error: unknown): NonNullable<McpV2Result['error']> {
+  if (error instanceof McpV2Error)
+    return {
+      code: error.code,
+      message: error.message,
+      retryable: error.retryable,
+    };
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string'
+  ) {
+    const message = knownFailureMessage(error.code);
+    if (message)
+      return {
+        code: error.code,
+        message,
+        retryable: 'retryable' in error && error.retryable === true,
+      };
+  }
+  return {
+    code: 'tool_execution_failed',
+    message: '工具执行失败。',
+    retryable: false,
+  };
+}
+
+export function receiptFailure(error: {
+  code?: unknown;
+  retryable?: unknown;
+}): NonNullable<McpV2Result['error']> {
+  const code =
+    typeof error.code === 'string' && /^[a-z][a-z0-9_]{1,63}$/i.test(error.code)
+      ? error.code
+      : 'database_error';
+  return {
+    code,
+    message: knownFailureMessage(code) ?? '操作尚未提交，请查询原 request_id。',
+    retryable: error.retryable === true,
+  };
+}
+
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object')
@@ -63,9 +168,7 @@ export async function operationRpc(
     ].includes(code);
     throw new McpV2Error(
       code,
-      code === 'request_id_reused'
-        ? '该 request_id 已用于不同输入；原操作未被重放。'
-        : '操作状态暂不可用，请查询原 request_id。',
+      knownFailureMessage(code) ?? '操作状态暂不可用，请查询原 request_id。',
       retryable
     );
   }
@@ -195,13 +298,14 @@ export class OperationExecutor {
   }
   async fail(error: unknown) {
     if (this.committing) return;
-    const e = error as { code?: string; retryable?: boolean };
+    // The executor also backs ESP32 voice receipts with their own codes.
+    const e = error as { code?: string; retryable?: boolean } | null;
     await operationRpc(this.ctx, 'fail_mcp_operation_v2', {
       p_user_id: this.ctx.userId,
       p_operation_id: this.op.id,
       p_lease_token: this.op.lease_token,
-      p_code: e.code ?? 'preparation_failed',
-      p_retryable: Boolean(e.retryable),
+      p_code: e?.code ?? 'preparation_failed',
+      p_retryable: Boolean(e?.retryable),
     });
   }
   client(): McpToolContext['supabase'] {

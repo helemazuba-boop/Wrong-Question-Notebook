@@ -1,5 +1,6 @@
 import 'server-only';
 import { FILE_CONSTANTS } from '@/lib/constants';
+import { logger } from '@/lib/logger';
 import { stripHtml } from '@/lib/html-sanitizer';
 import { listAuthorizedNotebooks } from '@/lib/notebooks';
 import { listAuthorizedWordDecks } from '@/lib/words';
@@ -26,7 +27,7 @@ export function problemText(html: string): string {
 }
 export function resource(row: JsonObject, kind: string): JsonObject {
   const summary = typeof row.summary === 'object' ? row.summary : row.reading;
-  return ResourceDto.parse({
+  const parsed = ResourceDto.safeParse({
     ...row,
     id: row.id ?? row.item_id ?? row.note_id ?? row.resource_id,
     permissions: row.permissions
@@ -65,6 +66,18 @@ export function resource(row: JsonObject, kind: string): JsonObject {
           }
         : undefined),
   });
+  if (!parsed.success) {
+    logger.warn('MCP resource projection failed', {
+      component: 'McpV2',
+      resourceType: kind,
+      fields: parsed.error.issues.slice(0, 4).map(issue => issue.path[0]),
+    });
+    throw new McpV2Error(
+      'output_contract_error',
+      'WQN 返回的数据格式异常，请在 WQN 查看对应资料。'
+    );
+  }
+  return parsed.data;
 }
 export function legacyArgs(args: JsonObject): JsonObject {
   const result = { ...args };
@@ -238,9 +251,10 @@ export async function problemDetail(ctx: McpToolContext, id: string) {
       {
         ...row,
         subject_name: row.subjects?.name ?? '',
-        content_html: row.content,
+        content: row.content ?? '',
+        content_html: row.content ?? '',
         content_text: problemText(row.content ?? ''),
-        solution_html: row.solution_text,
+        solution_html: row.solution_text ?? '',
         solution_text: problemText(row.solution_text ?? ''),
         parts,
         structure_complete: complete,
@@ -493,8 +507,8 @@ export async function readV2(
       .eq('id', args.problem_set_id)
       .eq('user_id', ctx.userId)
       .maybeSingle();
-    if (error || !set)
-      throw new McpV2Error('problem_set_not_found', '错题集不存在。');
+    if (error) throw new McpV2Error('database_error', '错题集读取失败。', true);
+    if (!set) throw new McpV2Error('problem_set_not_found', '错题集不存在。');
     if (set.is_smart) {
       const offset = Number(args.cursor ?? 0),
         limit = args.limit ?? 20;
@@ -505,7 +519,8 @@ export async function readV2(
           set.subject_id,
           filterOf(set),
           undefined,
-          { offset, limit }
+          { offset, limit },
+          { columns: 'id,title,subject_id,status,updated_at' }
         ),
         getFilteredProblemsCount(
           ctx.supabase,
@@ -513,7 +528,13 @@ export async function readV2(
           set.subject_id,
           filterOf(set)
         ),
-      ]);
+      ]).catch(() => {
+        throw new McpV2Error(
+          'database_error',
+          '智能错题集成员读取失败。',
+          true
+        );
+      });
       return page(
         rows.map(x => resource(x, 'problem')),
         {

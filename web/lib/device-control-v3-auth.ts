@@ -5,6 +5,7 @@ import { hashDeviceToken, isValidDeviceToken } from './esp32-token';
 import { logger } from './logger';
 import { createServiceClient } from './supabase-utils';
 import { accountIsActive } from './supabase/account-status';
+import { deviceWordLanguage, type WordStudyLanguage } from './word-language';
 
 export interface DeviceControlV3AuthContext {
   userId: string;
@@ -13,6 +14,7 @@ export interface DeviceControlV3AuthContext {
   configRevision: number;
   syncCursor: number;
   autoSyncIntervalMinutes: number;
+  wordLanguage: WordStudyLanguage;
 }
 
 const BEARER_PREFIX = 'Bearer ';
@@ -37,7 +39,7 @@ export async function authenticateDeviceControlV3(
   const { data: device, error } = await svc
     .from('esp32_devices')
     .select(
-      'id, user_id, hardware_id, mac_address, config_revision, sync_cursor, auto_sync_interval_minutes'
+      'id, user_id, hardware_id, mac_address, config_revision, sync_cursor, auto_sync_interval_minutes, protocol_capabilities'
     )
     .eq('access_token_hash', hashDeviceToken(token))
     .maybeSingle();
@@ -84,6 +86,7 @@ export async function authenticateDeviceControlV3(
     configRevision: Number(device.config_revision),
     syncCursor: Number(device.sync_cursor),
     autoSyncIntervalMinutes: Number(device.auto_sync_interval_minutes),
+    wordLanguage: deviceWordLanguage(device.protocol_capabilities),
   };
 }
 

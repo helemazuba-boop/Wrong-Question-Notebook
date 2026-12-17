@@ -55,7 +55,8 @@ async function candidatePage(
       auth.userId,
       auth.deviceId,
       id,
-      parsed.data
+      parsed.data,
+      auth.wordLanguage
     );
     const payload = createV3SuccessPayload(requestId, data);
     wordCandidatePageSuccessSchema.parse(payload);

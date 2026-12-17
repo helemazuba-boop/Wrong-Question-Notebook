@@ -69,6 +69,27 @@ describe('published MCP v2 contract', () => {
       }).success
     ).toBe(false);
   });
+  it.each([
+    ['create_problem', sample],
+    [
+      'create_problem_from_images',
+      {
+        request_id: 'image_request_0001',
+        source_assets: [{ path: 'user/owner/problem' }],
+      },
+    ],
+  ])('allows only empty legacy solution placeholders for %s', (name, args) => {
+    const tool = tools.find(t => t.name === name)!;
+    const validate = ajv.compile(tool.inputSchema);
+    for (const solution_text of [undefined, null, '']) {
+      const input = { ...args, solution_text };
+      expect(validate(JSON.parse(JSON.stringify(input)))).toBe(true);
+      expect(tool.argsSchema.safeParse(input).success).toBe(true);
+    }
+    const input = { ...args, solution_text: 'AI solution' };
+    expect(validate(input)).toBe(false);
+    expect(tool.argsSchema.safeParse(input).success).toBe(false);
+  });
   it('fingerprints the complete stable input including initial idea and explicit clears', () => {
     expect(fingerprint('create_problem', sample)).toBe(
       fingerprint('create_problem', JSON.parse(canonicalJson(sample)))

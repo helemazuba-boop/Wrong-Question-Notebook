@@ -22,7 +22,12 @@ import {
 } from './voice-operation';
 import { runPipelineAsr } from './sse-pipeline-asr';
 import type { Esp32AiAsrProvider } from './esp32-ai-asr-selection';
-import { runPipelineChat, type ToolExecutor } from './sse-pipeline-chat';
+import {
+  runPipelineChat,
+  type ToolExecutor,
+  type StdChatObservation,
+} from './sse-pipeline-chat';
+import type { StdDisclosureOptions } from './ai-tools/std-disclosure';
 import {
   PipelinePusher,
   type StreamingPipelineInput,
@@ -53,6 +58,8 @@ export interface RunStreamingPipelineOptions {
   publicBaseUrl: string;
   systemPrompt: string;
   toolExecutor?: ToolExecutor;
+  stdDisclosure?: StdDisclosureOptions;
+  observeStdChat?: StdChatObservation;
   asrProvider: Esp32AiAsrProvider;
   asrFallbackProvider: Esp32AiAsrProvider | null;
   stepfunApiKey: string;
@@ -240,12 +247,15 @@ async function runScopedStreamingPipeline(
   const chat = await runPipelineChat(
     {
       apiKey,
+      stdDisclosure: options.stdDisclosure,
+      observeStdChat: options.observeStdChat,
       interactive: options.input.interactive,
       signal: options.signal,
       baseUrl,
       model: chatModel,
       llmTimeoutMs: options.llmTimeoutMs,
       systemPrompt:
+        !options.stdDisclosure &&
         options.input.enableThinking !== false &&
         options.input.reasoningEffort === 'high'
           ? `${options.systemPrompt}\nThink carefully, validate key assumptions, and prioritize correctness.`

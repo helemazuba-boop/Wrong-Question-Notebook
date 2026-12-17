@@ -3080,6 +3080,7 @@ export type Database = {
           type: string;
           updated_at: string | null;
           user_id: string;
+          word_language: string;
         };
         Insert: {
           allow_copying?: boolean;
@@ -3103,6 +3104,7 @@ export type Database = {
           type?: string;
           updated_at?: string | null;
           user_id: string;
+          word_language?: string;
         };
         Update: {
           allow_copying?: boolean;
@@ -3126,6 +3128,7 @@ export type Database = {
           type?: string;
           updated_at?: string | null;
           user_id?: string;
+          word_language?: string;
         };
         Relationships: [
           {
@@ -5282,6 +5285,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      oauth_rotate_refresh_token: {
+        Args: {
+          p_current_refresh_token_hash: string;
+          p_client_id: string;
+          p_resource: string;
+          p_access_token_hash: string;
+          p_refresh_token_hash: string;
+          p_access_ttl_seconds: number;
+          p_refresh_ttl_seconds: number;
+        };
+        Returns: Json;
+      };
       agent_mark_control_v1: {
         Args: { p_action: string; p_payload: Json };
         Returns: Json;
@@ -5780,6 +5795,18 @@ export type Database = {
           topic_label: string;
           topic_label_normalised: string;
         }[];
+      };
+      get_learning_report_activity_v1: {
+        Args: {
+          p_before_at?: string;
+          p_before_id?: string;
+          p_before_kind?: string;
+          p_day?: string;
+          p_days?: number;
+          p_kind?: string;
+          p_timezone: string;
+        };
+        Returns: Json;
       };
       get_problem_mark_annotation_context: {
         Args: { p_problem_id: string };

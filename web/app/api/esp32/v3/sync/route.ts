@@ -19,6 +19,7 @@ import {
 } from '@/lib/device-control-v3-auth';
 import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase-utils';
+import { deviceWordLanguage, wordStudyLexicon } from '@/lib/word-language';
 
 const ENDPOINT = 'sync';
 
@@ -64,6 +65,9 @@ async function sync(req: NextRequest) {
   if (replay.kind !== 'miss') return replay.response;
 
   const svc = createServiceClient();
+  const lexicon = wordStudyLexicon(
+    deviceWordLanguage(parsed.data.capabilities)
+  );
   const now = new Date().toISOString();
   const limit = parsed.data.limit ?? 20;
   const autoSyncIntervalMinutes =
@@ -122,8 +126,14 @@ async function sync(req: NextRequest) {
       .eq('status', 'pending'),
     svc
       .from('word_progress')
-      .select('id', { count: 'exact', head: true })
+      .select('id, word_entries!inner(word_decks!inner(lexicon_type))', {
+        count: 'exact',
+        head: true,
+      })
       .eq('user_id', auth.userId)
+      .eq('word_entries.word_decks.lexicon_type', lexicon)
+      .eq('word_entries.word_decks.is_active', true)
+      .is('word_entries.word_decks.archived_at', null)
       .or(`status.eq.new,due_at.is.null,due_at.lte.${now}`),
     // Mistakes-mode pool: words the user answered "unknown" that are not
     // mastered yet. This is the same filter the session candidate query
@@ -132,10 +142,13 @@ async function sync(req: NextRequest) {
     svc
       .from('word_mistake_links')
       .select(
-        'word_entry_id, word_entries!inner(word_progress!inner(status, user_id))',
+        'word_entry_id, word_entries!inner(word_progress!inner(status, user_id), word_decks!inner(lexicon_type))',
         { count: 'exact', head: true }
       )
       .eq('user_id', auth.userId)
+      .eq('word_entries.word_decks.lexicon_type', lexicon)
+      .eq('word_entries.word_decks.is_active', true)
+      .is('word_entries.word_decks.archived_at', null)
       .eq('word_entries.word_progress.user_id', auth.userId)
       .neq('word_entries.word_progress.status', 'mastered'),
     svc
@@ -155,14 +168,16 @@ async function sync(req: NextRequest) {
     svc
       .from('word_decks')
       .select('revision')
+      .eq('lexicon_type', lexicon)
       .or(`user_id.eq.${auth.userId},is_system.eq.true`)
       .order('revision', { ascending: false })
       .limit(1)
       .maybeSingle(),
     svc
       .from('word_packs')
-      .select('revision')
+      .select('revision, word_decks!inner(lexicon_type)')
       .eq('status', 'ready')
+      .eq('word_decks.lexicon_type', lexicon)
       .order('revision', { ascending: false })
       .limit(1)
       .maybeSingle(),

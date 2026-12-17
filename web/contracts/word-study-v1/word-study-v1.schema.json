@@ -922,6 +922,9 @@
         "decks"
       ],
       "properties": {
+        "word_language": {
+          "const": "ja"
+        },
         "cursor": {
           "type": "string",
           "pattern": "^[0-9]+$",

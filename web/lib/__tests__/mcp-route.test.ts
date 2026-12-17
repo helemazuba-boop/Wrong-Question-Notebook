@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, POST } from '@/app/api/mcp/route';
+import { DELETE, GET, POST } from '@/app/api/mcp/route';
 import { MCP_V2_TOOLS } from '@/lib/mcp/v2-tools';
 import { MCP_TOOLS } from '@/lib/mcp/tool-registry';
 import { _resetRateLimitStore, consumeRateLimit } from '@/lib/rate-limit';
@@ -14,15 +14,28 @@ vi.mock('@/lib/supabase-utils', () => ({
   createServiceClient: () => ({ from, rpc }),
 }));
 const user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-function request(method: string, params?: unknown) {
+function request(
+  method: string,
+  params?: unknown,
+  {
+    headers,
+    notification = false,
+  }: { headers?: HeadersInit; notification?: boolean } = {}
+) {
   return new NextRequest('http://localhost/api/mcp', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'user-agent': 'vitest',
       'x-forwarded-for': '127.0.0.1',
+      ...Object.fromEntries(new Headers(headers)),
     },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: notification ? undefined : 1,
+      method,
+      params,
+    }),
   });
 }
 beforeEach(() => {
@@ -41,7 +54,8 @@ describe('external MCP v2 endpoint', () => {
       NextResponse.json({ error: 'unauthorized' }, { status: 401 })
     );
     expect((await POST(request('tools/list'))).status).toBe(401);
-    expect(GET().status).toBe(405);
+    expect(GET(request('ping')).status).toBe(405);
+    expect(DELETE(request('ping')).status).toBe(405);
   });
   it('advertises v2 and workflow instructions with protocol negotiation', async () => {
     const body = await (
@@ -50,6 +64,73 @@ describe('external MCP v2 endpoint', () => {
     expect(body.result.serverInfo.version).toBe('2.0.0');
     expect(body.result.protocolVersion).toBe('2025-06-18');
     expect(body.result.instructions).toContain('get_workflow_guide');
+  });
+  it.each(['2025-03-26', '2025-11-25'])(
+    'negotiates the advertised profile when initialize requests %s',
+    async version => {
+      const body = await (
+        await POST(request('initialize', { protocolVersion: version }))
+      ).json();
+      expect(body.result.protocolVersion).toBe('2025-06-18');
+    }
+  );
+  it('accepts the deployed origin with an internal request URL', async () => {
+    const response = await POST(
+      request(
+        'ping',
+        {},
+        {
+          headers: {
+            Origin: 'https://wqn.example.test',
+            'MCP-Protocol-Version': '2025-06-18',
+          },
+        }
+      )
+    );
+    expect(response.status).toBe(200);
+  });
+  it.each(['https://other.example.test', 'null', ''])(
+    'validates a present Origin on each transport handler before authentication',
+    async origin => {
+      const req = request('ping', {}, { headers: { Origin: origin } });
+      expect((await POST(req)).status).toBe(403);
+      expect(GET(req).status).toBe(403);
+      expect(DELETE(req).status).toBe(403);
+      expect(auth).not.toHaveBeenCalled();
+    }
+  );
+  it.each(['2025-03-26', '2025-11-25', 'malformed'])(
+    'returns HTTP 400 for unsupported or invalid protocol version header %s',
+    async version => {
+      const req = request(
+        'ping',
+        {},
+        {
+          headers: { 'MCP-Protocol-Version': version },
+        }
+      );
+      expect((await POST(req)).status).toBe(400);
+      expect(GET(req).status).toBe(400);
+      expect(DELETE(req).status).toBe(400);
+      expect(auth).not.toHaveBeenCalled();
+    }
+  );
+  it.each([
+    'notifications/initialized',
+    'notifications/cancelled',
+    'notifications/roots/list_changed',
+  ])('acknowledges %s without a JSON-RPC response', async method => {
+    const response = await POST(request(method, {}, { notification: true }));
+    expect(response.status).toBe(202);
+    expect(await response.text()).toBe('');
+  });
+  it('rejects id-less tool calls at the transport boundary', async () => {
+    const response = await POST(
+      request('tools/call', { name: 'create_todo' }, { notification: true })
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe('');
+    expect(rpc).not.toHaveBeenCalled();
   });
   it('publishes only strict v2 schemas while preserving the v1 device registry', async () => {
     const body = await (await POST(request('tools/list'))).json();

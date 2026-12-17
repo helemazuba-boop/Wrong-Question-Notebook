@@ -104,13 +104,13 @@ export async function executeVoiceWrite(
             p_lease_token: null,
           }).then(value => value.receipt)
         : await executor.commit();
-    return resultOf(name, receipt.row);
+    return voiceWriteResult(name, receipt.row);
   } catch (error) {
     if (op.state === 'committed') throw error;
     if (!executor.committing) await executor.fail(error).catch(() => {});
     const latest = await loadOperation(ctx, { id: op.id }).catch(() => null);
     if (latest?.state === 'committed')
-      return resultOf(name, latest.receipt!.row);
+      return voiceWriteResult(name, latest.receipt!.row);
     // These SQL guards reject before entering the mutation transaction. A
     // confirmed uncommitted row plus a definitive permission refusal is not
     // an unknown transport outcome.
@@ -134,7 +134,7 @@ export async function executeVoiceWrite(
     executor.stop();
   }
 }
-function resultOf(name: string, row: Record<string, any>) {
+export function voiceWriteResult(name: string, row: Record<string, any>) {
   if (name === 'create_notebook_note')
     return {
       note: row,

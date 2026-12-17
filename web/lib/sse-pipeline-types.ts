@@ -44,6 +44,11 @@ export interface StreamingToolContext {
 }
 
 export interface OaiChatChunk {
+  usage?: {
+    prompt_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+    prompt_cache_hit_tokens?: number;
+  } | null;
   id?: string;
   object?: string;
   created?: number;
@@ -64,7 +69,6 @@ export interface OaiChatChunk {
     };
     finish_reason?: string | 'stop' | 'tool_calls' | 'length' | null;
   }>;
-  usage?: unknown;
 }
 
 export interface AccumulatedToolCall {
