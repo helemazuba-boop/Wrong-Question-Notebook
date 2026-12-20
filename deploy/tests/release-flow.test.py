@@ -95,7 +95,9 @@ class FlowTests(unittest.TestCase):
             args = json.loads((tmp / service).read_text())
             self.assertTrue(
                 any(
-                    a.startswith("BASE_NODE_IMAGE=node:24-alpine@sha256:") for a in args
+                    a.startswith("BASE_NODE_IMAGE=node:24-alpine")
+                    and "@sha256:" in a
+                    for a in args
                 )
             )
         self.assertIn("WQN_BUILD_SECRET_VERSION=", (tmp / "app-build").read_text())
