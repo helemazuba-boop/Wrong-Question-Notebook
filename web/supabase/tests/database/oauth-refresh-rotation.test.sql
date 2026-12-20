@@ -1,11 +1,13 @@
 -- Run on an isolated database with the OAuth migrations applied.
 begin;
+create extension if not exists pgtap with schema extensions;
+select plan(1);
 set local plpgsql.check_asserts = on;
 
 insert into auth.users(id) values ('f0281111-1111-4111-8111-111111111111');
-insert into public.user_profiles(id, is_active)
-  values ('f0281111-1111-4111-8111-111111111111', true)
-  on conflict (id) do update set is_active = true;
+update public.user_profiles
+set is_active = true
+where id = 'f0281111-1111-4111-8111-111111111111';
 insert into public.oauth_clients(client_id, client_name, redirect_uris)
   values ('wqn_refresh_sql_test', 'Refresh Test', array['https://client.example/callback']),
          ('wqn_refresh_other_test', 'Other Client', array['https://client.example/callback']);
@@ -63,4 +65,6 @@ begin
   assert (select revoked_at is null from public.oauth_tokens where client_id = 'wqn_refresh_other_test'),
     'Replay revoked another client';
 end $$;
+select pass('OAuth refresh rotation assertions completed');
+select * from finish();
 rollback;
