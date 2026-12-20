@@ -53,5 +53,6 @@ export async function POST(req: NextRequest) {
     authResult: auth,
     audio: new ArrayBuffer(0),
     confirmedText: body.data.text,
+    stdObservation: { requestId, requestBytes: Buffer.byteLength(raw) },
   });
 }

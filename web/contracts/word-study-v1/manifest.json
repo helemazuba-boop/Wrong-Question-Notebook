@@ -1,7 +1,7 @@
 {
   "contract": "word-study-v1",
   "schema": "word-study-v1.schema.json",
-  "schema_sha256": "02d7eb09c9d5a7bb6f7f47ecc71d9607766239796a7559f2e14c575417045c23",
+  "schema_sha256": "e6203912bb1b2efd37dcecd7a57c7a2bebcfa6482214fc5e643bc918133cebac",
   "ordering_algorithm": "guided_random_v1",
   "pack_schema_version": 2
 }

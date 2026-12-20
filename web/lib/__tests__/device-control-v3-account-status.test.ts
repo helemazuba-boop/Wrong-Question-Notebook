@@ -95,6 +95,7 @@ describe('v3 current-account credential gate', () => {
       configRevision: 4,
       syncCursor: 3,
       autoSyncIntervalMinutes: 60,
+      wordLanguage: 'en',
     });
   });
   it.each(['', 'invalid'])(

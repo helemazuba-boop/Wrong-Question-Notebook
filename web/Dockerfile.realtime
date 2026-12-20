@@ -5,18 +5,19 @@
 # package.json keeps the image small (~70 MB vs ~400 MB if we copied
 # the entire Next.js node_modules) and ensures ws/dotenv are present.
 # ============================================================
-FROM node:24-alpine AS deps
+ARG BASE_NODE_IMAGE=node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
+FROM ${BASE_NODE_IMAGE} AS deps
 WORKDIR /app
 
 RUN apk add --no-cache libc6-compat
 
 COPY server/realtime-proxy/package.json server/realtime-proxy/package-lock.json* ./
-RUN npm ci --omit=dev --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
 
 # ============================================================
 # Stage 2: runtime (Node.js, NOT Bun)
 # ============================================================
-FROM node:24-alpine AS runner
+FROM ${BASE_NODE_IMAGE} AS runner
 WORKDIR /app
 
 # Apply Alpine security fixes for BusyBox and OpenSSL ahead of the base tag.

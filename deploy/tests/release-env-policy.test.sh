@@ -29,6 +29,11 @@ declare -A CFG=(
   [WQN_INTERNAL_API_ALLOWED_HOST]='wqn'
   [WQN_ESP32_AI_AUDIO_URL_SECRET]='audio-test-value'
   [WQN_ESP32_AI_TURN_TIMEOUT_MS]='450000'
+  [WQN_ESP32_STD_PROGRESSIVE_DISCLOSURE]='true'
+  [WQN_ESP32_STD_VISUALS]='true'
+  [WQN_STD_VISUAL_RENDER_URL]='http://renderer/render'
+  [WQN_STD_VISUAL_RENDER_SECRET]='renderer-test-only'
+  [WQN_ESP32_STD_SYSTEM_PROMPT]='Fixture STD prompt'
   [WQN_OPENCODE_SERVER_URL]='http://opencode.example.test:4096'
   [WQN_OPENCODE_SERVER_PASSWORD]='secret-opencode-pass'
   [WQN_OPENCODE_MODEL]='stepfun/step-3.7-flash'
@@ -80,6 +85,14 @@ assert_key "$TMP_DIR/app.env" SUPABASE_SECRET_KEY
 assert_key "$TMP_DIR/app.env" AI_PROVIDER_API_KEY
 assert_key "$TMP_DIR/app.env" STEPFUN_API_KEY
 assert_key "$TMP_DIR/app.env" WQN_ESP32_AI_TURN_TIMEOUT_MS
+assert_key "$TMP_DIR/app.env" WQN_ESP32_STD_PROGRESSIVE_DISCLOSURE
+assert_key "$TMP_DIR/app.env" WQN_ESP32_STD_SYSTEM_PROMPT
+assert_no_key "$TMP_DIR/realtime.env" WQN_ESP32_STD_PROGRESSIVE_DISCLOSURE
+for key in WQN_ESP32_STD_VISUALS WQN_STD_VISUAL_RENDER_URL WQN_STD_VISUAL_RENDER_SECRET; do
+    assert_key "$TMP_DIR/app.env" "$key"
+    assert_no_key "$TMP_DIR/realtime.env" "$key"
+done
+assert_no_key "$TMP_DIR/realtime.env" WQN_ESP32_STD_SYSTEM_PROMPT
 assert_key "$TMP_DIR/app.env" WQN_OPENCODE_SERVER_URL
 assert_key "$TMP_DIR/app.env" WQN_OPENCODE_SERVER_PASSWORD
 assert_key "$TMP_DIR/app.env" WQN_OPENCODE_MODEL

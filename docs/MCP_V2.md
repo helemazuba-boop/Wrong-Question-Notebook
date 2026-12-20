@@ -28,6 +28,12 @@ store Problem analyses as Notes, or use knowledge tags as mistake categories.
 
 ## Contract and AI guidance
 
+The HTTP endpoint negotiates MCP protocol `2025-06-18`. Requests with an
+explicit protocol version header must use that version. Clients that omit
+the header use the advertised profile. Browser Origin headers must match
+the configured public application origin. Command-line and server clients
+can omit Origin.
+
 The external endpoint no longer accepts legacy field aliases or
 `create_problem(get_prompt=true)`. Creation is a pure write; the specification
 and workflow guide are separate read/control tools. Inputs reject unknown
@@ -60,8 +66,10 @@ on a write returns `unknown` and directs the caller to its original receipt.
 
 The creation specification preserves printed facts and never asks AI to solve
 the question during extraction. `answer_hint` is for visible official answers;
-AI-generated solutions and answer corrections can subsequently be proposed
-for owner review. Confirmed personal ideas retain
+both creation tools accept only an empty legacy `solution_text` placeholder.
+Use `submit_problem_update` to propose solutions and answer corrections for
+owner review. The 5,000-character text limit applies before TipTap conversion
+to the stem, each part and a proposed solution. Confirmed personal ideas retain
 `user_confirmed_external` provenance. Approved AI content changes retain
 `ai_proposed_user_approved` provenance rather than becoming printed facts.
 
@@ -145,6 +153,11 @@ Word-deck read/create permissions are chosen manually in either the operation
 portal or existing deck page. System decks allow read access only.
 
 ## Files and migration order
+
+OAuth token refresh requires the `20261128000000_oauth_refresh_rotation.sql`
+migration before deploying the matching application build. Rotation revokes
+the old token and issues its replacement in one transaction. Reuse revokes
+active credentials for the same user and OAuth client.
 
 - `web/lib/mcp/v2-contracts.ts`: strict contracts, DTOs and instructions.
 - `web/lib/mcp/v2-tools.ts`: task orchestration and registered write preparation.

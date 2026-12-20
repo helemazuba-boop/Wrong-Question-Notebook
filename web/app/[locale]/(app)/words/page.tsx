@@ -20,10 +20,10 @@ export default async function WordsPage() {
   const { user, supabase } = await requireUser();
   if (!user) redirect('/auth/login?redirect=/words');
 
-  const decks = await loadWordDecks(supabase, user.id, {
-    includeSystem: true,
-    limit: 100,
-  });
+  const [decks, presets] = await Promise.all([
+    loadWordDecks(supabase, user.id, { includeSystem: true, limit: 100 }),
+    loadWordDecks(supabase, user.id, { presetsOnly: true }),
+  ]);
   const service = createServiceClient();
   const [summaries, sessions] = await Promise.all([
     loadWordDeckStudySummaries(
@@ -37,6 +37,7 @@ export default async function WordsPage() {
   return (
     <WordsPageClient
       initialDecks={decks}
+      presetDecks={presets}
       initialSummaries={summaries}
       initialSessions={sessions}
     />

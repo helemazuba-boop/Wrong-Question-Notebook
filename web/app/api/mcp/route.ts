@@ -21,10 +21,10 @@ import {
 } from '@/lib/mcp/v2-contracts';
 export const runtime = 'nodejs';
 export const maxDuration = 120;
-const versions = ['2025-06-18', '2025-03-26'];
+const protocolVersion = '2025-06-18';
 const RpcRequestSchema = z.strictObject({
   jsonrpc: z.literal('2.0'),
-  id: z.union([z.string(), z.number(), z.null()]).optional(),
+  id: z.union([z.string(), z.number()]).optional(),
   method: z.string(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
@@ -40,7 +40,23 @@ const rpcError = (
     { jsonrpc: '2.0', id, error: { code, message } },
     { status }
   );
+
+function checkTransportHeaders(req: NextRequest): NextResponse | null {
+  const origin = req.headers.get('origin');
+  if (origin !== null && origin !== getAppOrigin())
+    return new NextResponse(null, { status: 403 });
+
+  // Headerless clients use the same version as the single advertised profile.
+  const version = req.headers.get('MCP-Protocol-Version');
+  if (version !== null && version !== protocolVersion)
+    return new NextResponse(null, { status: 400 });
+
+  return null;
+}
+
 async function handleMcp(req: NextRequest): Promise<NextResponse> {
+  const transportError = checkTransportHeaders(req);
+  if (transportError) return transportError;
   const auth = await authenticateMcpRequest(req);
   if (auth instanceof NextResponse) return auth;
   let body: unknown;
@@ -51,7 +67,12 @@ async function handleMcp(req: NextRequest): Promise<NextResponse> {
   }
   const parsed = RpcRequestSchema.safeParse(body);
   if (!parsed.success) return rpcError(null, -32600, 'Invalid request', 400);
-  const { id = null, method, params = {} } = parsed.data;
+  const { id, method, params = {} } = parsed.data;
+  const isNotification = method.startsWith('notifications/');
+  if (id === undefined && !isNotification)
+    return new NextResponse(null, { status: 400 });
+  if (id !== undefined && isNotification)
+    return rpcError(id, -32600, 'Notifications must omit id', 400);
   const name = String(params.name ?? '') as McpV2ToolName;
   const category =
     method !== 'tools/call' ||
@@ -80,18 +101,17 @@ async function handleMcp(req: NextRequest): Promise<NextResponse> {
       },
       { status: 429, headers: { 'Retry-After': String(budget.retryAfter) } }
     );
+  // This stateless endpoint has no session or in-flight RPC to update.
+  if (id === undefined) return new NextResponse(null, { status: 202 });
+
   switch (method) {
     case 'initialize':
       return rpcResult(id, {
-        protocolVersion: versions.includes(String(params.protocolVersion))
-          ? params.protocolVersion
-          : versions[1],
+        protocolVersion,
         capabilities: { tools: {} },
         serverInfo: { name: 'wqn-mcp', version: MCP_V2_VERSION },
         instructions: MCP_V2_INSTRUCTIONS,
       });
-    case 'notifications/initialized':
-      return new NextResponse(null, { status: 202 });
     case 'ping':
       return rpcResult(id, {});
     case 'tools/list':
@@ -167,6 +187,12 @@ export const POST = withSecurity(handleMcp, {
   enableRateLimit: false,
   enableRequestValidation: false,
 });
-export function GET() {
-  return new NextResponse(null, { status: 405, headers: { Allow: 'POST' } });
+function unsupportedMethod(req: NextRequest) {
+  return (
+    checkTransportHeaders(req) ??
+    new NextResponse(null, { status: 405, headers: { Allow: 'POST' } })
+  );
 }
+
+export const GET = unsupportedMethod;
+export const DELETE = unsupportedMethod;

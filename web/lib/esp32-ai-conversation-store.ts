@@ -33,7 +33,7 @@ interface CachedConversation {
   expiresAt: number;
 }
 
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min covers an active visit
+export const VOICE_CONVERSATION_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min covers an active visit
 const MAX_STORED_TURNS = 50; // cap the persisted history
 const MAX_CONTEXT_TURNS = 10; // cap turns prepended to the LLM messages
 
@@ -60,7 +60,7 @@ function setCached(
 ): void {
   cache.set(cacheKey(userId, conversationId), {
     turns,
-    expiresAt: Date.now() + CACHE_TTL_MS,
+    expiresAt: Date.now() + VOICE_CONVERSATION_CACHE_TTL_MS,
   });
 }
 

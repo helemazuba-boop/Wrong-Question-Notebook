@@ -1,6 +1,7 @@
 // sse-pipeline-types.ts
 // Shared types and the PipelinePusher helper for the v2 SSE pipeline.
 
+import type { VisualDescriptor } from './ai-visual';
 import { createHash } from 'node:crypto';
 import type { SseWriter } from './ai-stream';
 import { SseEventIdGenerator } from './ai-stream';
@@ -44,6 +45,11 @@ export interface StreamingToolContext {
 }
 
 export interface OaiChatChunk {
+  usage?: {
+    prompt_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+    prompt_cache_hit_tokens?: number;
+  } | null;
   id?: string;
   object?: string;
   created?: number;
@@ -64,7 +70,6 @@ export interface OaiChatChunk {
     };
     finish_reason?: string | 'stop' | 'tool_calls' | 'length' | null;
   }>;
-  usage?: unknown;
 }
 
 export interface AccumulatedToolCall {
@@ -72,13 +77,15 @@ export interface AccumulatedToolCall {
   name: string;
   argumentsText: string;
   index: number;
+  argumentsOverflow?: boolean;
 }
 
 export function applyToolCallDelta(
   acc: AccumulatedToolCall[],
   deltas: NonNullable<
     NonNullable<OaiChatChunk['choices']>[number]['delta']
-  >['tool_calls']
+  >['tool_calls'],
+  maxArgumentChars = Infinity
 ): void {
   if (!deltas) return;
   for (const delta of deltas) {
@@ -90,8 +97,12 @@ export function applyToolCallDelta(
     }
     if (delta.id) slot.id = delta.id;
     if (delta.function?.name) slot.name += delta.function.name;
-    if (typeof delta.function?.arguments === 'string') {
-      slot.argumentsText += delta.function.arguments;
+    const fragment = delta.function?.arguments;
+    if (typeof fragment === 'string' && !slot.argumentsOverflow) {
+      if (slot.argumentsText.length + fragment.length > maxArgumentChars) {
+        slot.argumentsOverflow = true;
+        slot.argumentsText = '';
+      } else slot.argumentsText += fragment;
     }
   }
 }
@@ -283,6 +294,13 @@ export class PipelinePusher {
     this.emit('text.end', payload);
     this.currentSentenceId = null;
     this.currentSentenceText = '';
+  }
+
+  emitVisual(
+    event: 'visual.ready' | 'visual.insert',
+    data: VisualDescriptor & { occurrence_id?: number }
+  ): void {
+    this.emit(event, data);
   }
 
   emitToolStart(
