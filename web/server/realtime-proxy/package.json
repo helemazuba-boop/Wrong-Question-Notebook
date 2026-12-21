@@ -17,7 +17,7 @@
   "devDependencies": {
     "@types/ws": "^8.18.2",
     "bun-types": "latest",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=24.0.0"
