@@ -2,7 +2,7 @@ name: Container CI
 on:
   pull_request:
   push:
-    branches: [main, release/note-baseline-prod, "ci/**"]
+    branches: [main, release/note-baseline-prod, "validation/note4", "ci/**"]
   schedule:
     - cron: "20 19 * * *"
   workflow_dispatch:
@@ -24,6 +24,10 @@ jobs:
             dockerfile: web/Dockerfile
             port: 3000
             health: /api/health
+          - image: mark-worker
+            dockerfile: web/Dockerfile.mark-worker
+            port: 8090
+            health: /health
           - image: realtime-proxy
             dockerfile: web/Dockerfile.realtime
             port: 8080
@@ -35,14 +39,14 @@ jobs:
       SITE_URL: https://ci.invalid
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Generate an ephemeral Server Actions encryption key
         run: |
           mkdir -p artifacts
           key=$(openssl rand -base64 32)
           echo "::add-mask::$key"
           echo "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$key" >> "$GITHUB_ENV"
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: web
           file: ${{ matrix.dockerfile }}
@@ -53,6 +57,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           secret-envs: next_server_actions_encryption_key=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
           build-args: |
+            WQN_BUILD_SECRET_VERSION=${{ github.run_id }}-${{ github.run_attempt }}
             NEXT_PUBLIC_SUPABASE_URL=https://ci.invalid
             NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY=sb_publishable_ci_placeholder
             WQN_SUPABASE_EXPECTED_HOST=ci.invalid

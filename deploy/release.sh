@@ -10,17 +10,18 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SOURCE_DEPLOY_DIR="$PROJECT_ROOT/deploy"
 WEB_DIR="$PROJECT_ROOT/web"
-ENV_FILE="$WEB_DIR/.env.production"
-BUILDKIT_CONFIG="$SCRIPT_DIR/buildkit-config.toml"
-ENV_POLICY_FILE="$SCRIPT_DIR/release-env-policy.sh"
-REMOTE_RELEASE_SCRIPT="$SCRIPT_DIR/release-remote.sh"
+ENV_OVERRIDE="${WQN_ENV_FILE:-}"
+CONFIG="$SCRIPT_DIR/release_config.py"
+BUILDKIT_CONFIG="$SOURCE_DEPLOY_DIR/buildkit-config.toml"
+ENV_POLICY_FILE="$SOURCE_DEPLOY_DIR/release-env-policy.sh"
 
-APP_BUILDER="wqn-builder"
-RT_BUILDER="wqn-realtime-builder"
-APP_BUILDER_HASH_FILE="$SCRIPT_DIR/.wqn-builder-config.hash"
-RT_BUILDER_HASH_FILE="$SCRIPT_DIR/.wqn-realtime-builder-config.hash"
 
+SKIP_APP=0
+DEFAULT_BUILDER=0
+PULL_ONLY=0
+REMOTE_RT_ENV=".env.wqn-realtime"
 NO_DEPLOY=0
 SKIP_REALTIME=0
 RECREATE_BUILDERS=0
@@ -28,7 +29,7 @@ APP_TAG=""
 RT_TAG=""
 SSH_HOST="aliyun"
 APP_CONTAINER="wqn-app"
-APP_PORT="3000:3000"
+APP_PORT="127.0.0.1:3000:3000"
 RT_CONTAINER="wqn-realtime"
 RT_PORT="127.0.0.1:8080:8080"
 RUNTIME_NETWORK="wqn-runtime"
@@ -41,6 +42,8 @@ Usage:
   ./deploy/release.sh [APP_TAG] [options]
 
 Options:
+  --env-file PATH           Explicit configuration instead of main worktree web/.env.production
+  --only-realtime           Select only Realtime
   --tag TAG                 App image tag (same as positional APP_TAG)
   --rt-tag TAG              Realtime image tag (default: APP_TAG-rt)
   --no-deploy               Build + push only
@@ -48,7 +51,7 @@ Options:
   --recreate-builders       Force recreation of both Buildx builders
   --ssh-host HOST           ECS SSH host/alias (default: aliyun)
   --app-container NAME      App container name (default: wqn-app)
-  --app-port HOST:CONTAINER App port mapping (default: 3000:3000)
+  --app-port HOST:CONTAINER App port mapping (default: 127.0.0.1:3000:3000)
   --rt-container NAME       Realtime container name (default: wqn-realtime)
   --rt-port HOST:CONTAINER  Realtime port mapping (default: 127.0.0.1:8080:8080)
   --network NAME            Docker runtime network (default: wqn-runtime)
@@ -68,6 +71,14 @@ USAGE
 
 while (($#)); do
   case "$1" in
+    --env-file) ENV_OVERRIDE="${2:?missing --env-file path}"; shift 2 ;;
+    --only-realtime) SKIP_APP=1; shift ;;
+    --build-proxy) export WQN_BUILD_PROXY="${2:?missing proxy}"; shift 2 ;;
+    --no-build-proxy) export WQN_BUILD_PROXY=""; shift ;;
+    --default-builder) DEFAULT_BUILDER=1; shift ;;
+    --pull-existing) PULL_ONLY=1; shift ;;
+    --rt-repo) RT_REPO="${2:?missing repository}"; shift 2 ;;
+    --remote-rt-env) REMOTE_RT_ENV="${2:?missing Realtime env path}"; shift 2 ;;
     --tag)
       [[ $# -ge 2 ]] || { echo "ERROR: --tag requires a value" >&2; exit 2; }
       APP_TAG="$2"; shift 2 ;;
@@ -161,15 +172,23 @@ require_cmd scp
 require_cmd sha256sum
 require_cmd sed
 
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "ERROR: missing production env file: $ENV_FILE" >&2
-  exit 1
-fi
+(( !(SKIP_APP && SKIP_REALTIME) )) || { echo "No service selected" >&2; exit 2; }
+ENV_FILE="$(python3 "$CONFIG" path "$ENV_OVERRIDE")"
+printf 'Configuration source: %s\n' "$ENV_FILE"
+umask 077
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+case "$ENV_FILE" in
+  "$WEB_DIR"/.env.*) ;; # excluded by web/.dockerignore
+  "$WEB_DIR"/*) echo "Use an ENV file outside the Docker context or a root .env.* file" >&2; exit 2 ;;
+esac
+cp -- "$ENV_FILE" "$stage/build.env"
+python3 "$CONFIG" nul "$stage/build.env" > "$stage/values"
 if [[ ! -f "$WEB_DIR/Dockerfile" ]]; then
   echo "ERROR: missing $WEB_DIR/Dockerfile" >&2
   exit 1
 fi
-if [[ ! -f "$ENV_POLICY_FILE" || ! -f "$REMOTE_RELEASE_SCRIPT" ]]; then
+if [[ ! -f "$ENV_POLICY_FILE" ]]; then
   echo "ERROR: release env policy/remote deploy helper is missing under $SCRIPT_DIR" >&2
   exit 1
 fi
@@ -183,28 +202,7 @@ fi
 declare -A DOTENV=()
 while IFS= read -r -d '' key && IFS= read -r -d '' value; do
   DOTENV["$key"]="$value"
-done < <(
-  python3 - "$ENV_FILE" <<'PY'
-import re, sys
-path = sys.argv[1]
-pat = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$')
-with open(path, encoding='utf-8-sig') as f:
-    for n, raw in enumerate(f, 1):
-        line = raw.strip()
-        if not line or line.startswith('#'):
-            continue
-        if line.startswith('export '):
-            line = line[7:].lstrip()
-        m = pat.match(line)
-        if not m:
-            raise SystemExit(f'Invalid .env.production line {n}: {raw.rstrip()}')
-        key, value = m.group(1), m.group(2).strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        value = value.replace('\r', '').replace('\n', '')
-        sys.stdout.buffer.write(key.encode() + b'\0' + value.encode() + b'\0')
-PY
-)
+done < "$stage/values"
 
 getv() {
   local key="$1"
@@ -214,6 +212,8 @@ getv() {
     printf '%s' "${DOTENV[$key]}"
   fi
 }
+
+hasv() { [[ -v "DOTENV[$1]" ]]; }
 
 get_build_override() {
   local key="$1"
@@ -253,17 +253,13 @@ require_values() {
 }
 
 # Build/push requirements from the existing WQN release scripts.
-require_values \
-  ACR_SERVER ACR_NAMESPACE ACR_REPO ACR_USERNAME ACR_PASSWORD \
-  NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
-
-# Keep the production-level checks previously performed by web-release.bat.
+require_values ACR_SERVER ACR_NAMESPACE
+if (( ! PULL_ONLY )); then require_values ACR_USERNAME ACR_PASSWORD; fi
+if (( ! SKIP_APP )); then require_values ACR_REPO NEXT_SERVER_ACTIONS_ENCRYPTION_KEY; fi
+service=all
+if (( SKIP_APP )); then service=realtime; elif (( SKIP_REALTIME )); then service=app; fi
 if (( ! NO_DEPLOY )); then
-  require_values "${APP_REQUIRED_RUNTIME_KEYS[@]}"
-  if (( ! SKIP_REALTIME )); then
-    require_values "${REALTIME_REQUIRED_RUNTIME_KEYS[@]}"
-  fi
-  validate_supabase_runtime_policy
+  python3 "$SCRIPT_DIR/env_update.py" --check --env-file "$stage/build.env" --service "$service"
 fi
 
 ACR_SERVER="$(getv ACR_SERVER)"
@@ -276,6 +272,10 @@ if [[ -z "$APP_TAG" ]]; then
   STAMP="$(date +%Y%m%d-%H%M%S)"
   GIT_SHA="$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
   [[ -n "$GIT_SHA" ]] || GIT_SHA="nogit"
+  # A dirty tree must not carry the same tag as the commit it sits on.
+  if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain 2>/dev/null)" ]]; then
+    GIT_SHA="${GIT_SHA}-dirty"
+  fi
   APP_TAG="${STAMP}-${GIT_SHA}"
 fi
 [[ -n "$RT_TAG" ]] || RT_TAG="${APP_TAG}-rt"
@@ -310,38 +310,37 @@ builder_fingerprint() {
   if [[ -f "$BUILDKIT_CONFIG" ]]; then
     config_hash="$(sha256sum "$BUILDKIT_CONFIG" | awk '{print $1}')"
   fi
-  printf '%s\n' "config=$config_hash" "proxy=$BUILDER_PROXY" "no_proxy=$BUILD_NO_PROXY" |
+  printf '%s\n' "driver_encoding=csv-v1" "config=$config_hash" "proxy=$BUILDER_PROXY" "no_proxy=$BUILD_NO_PROXY" |
     sha256sum | awk '{print $1}'
 }
 
+buildx_driver_opt() {
+  # Buildx parses each --driver-opt as CSV after shell parsing. Keep commas
+  # inside one field, and double embedded quotes according to CSV rules.
+  local escaped="${1//\"/\"\"}"
+  printf '"%s"' "$escaped"
+}
+
 ensure_builder() {
-  local name="$1" hash_file="$2"
-  local expected recorded=""
-  expected="$(builder_fingerprint)"
-  [[ -f "$hash_file" ]] && recorded="$(tr -d '\r\n' < "$hash_file")"
-
-  if docker buildx inspect "$name" >/dev/null 2>&1; then
-    if (( RECREATE_BUILDERS )) || [[ "$recorded" != "$expected" ]]; then
-      step "Recreating Buildx builder: $name"
-      docker buildx rm --force "$name" >/dev/null
-    fi
+  local name="$1"
+  if (( RECREATE_BUILDERS )) && docker buildx inspect "$name" >/dev/null 2>&1; then
+    docker buildx rm --force "$name" >/dev/null
   fi
-
   if ! docker buildx inspect "$name" >/dev/null 2>&1; then
     step "Creating Buildx builder: $name"
     local args=(buildx create --name "$name" --driver docker-container)
 
     if [[ -n "$BUILDER_PROXY" ]]; then
       args+=(
-        --driver-opt "env.HTTP_PROXY=$BUILDER_PROXY"
-        --driver-opt "env.HTTPS_PROXY=$BUILDER_PROXY"
-        --driver-opt "env.http_proxy=$BUILDER_PROXY"
-        --driver-opt "env.https_proxy=$BUILDER_PROXY"
+        --driver-opt "$(buildx_driver_opt "env.HTTP_PROXY=$BUILDER_PROXY")"
+        --driver-opt "$(buildx_driver_opt "env.HTTPS_PROXY=$BUILDER_PROXY")"
+        --driver-opt "$(buildx_driver_opt "env.http_proxy=$BUILDER_PROXY")"
+        --driver-opt "$(buildx_driver_opt "env.https_proxy=$BUILDER_PROXY")"
       )
       if [[ -n "$BUILD_NO_PROXY" ]]; then
         args+=(
-          --driver-opt "env.NO_PROXY=$BUILD_NO_PROXY"
-          --driver-opt "env.no_proxy=$BUILD_NO_PROXY"
+          --driver-opt "$(buildx_driver_opt "env.NO_PROXY=$BUILD_NO_PROXY")"
+          --driver-opt "$(buildx_driver_opt "env.no_proxy=$BUILD_NO_PROXY")"
         )
       fi
     fi
@@ -352,7 +351,7 @@ ensure_builder() {
 
   step "Bootstrapping Buildx builder: $name"
   docker buildx inspect "$name" --bootstrap >/dev/null
-  printf '%s' "$expected" > "$hash_file"
+
 }
 
 append_build_arg_if_set() {
@@ -395,18 +394,11 @@ build_app() {
     -f "$WEB_DIR/Dockerfile"
   )
 
-  # Union of the build-time values used by the existing/current WQN scripts.
   local key
-  for key in \
-    BASE_NODE_IMAGE \
-    NEXT_PUBLIC_SUPABASE_URL \
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY \
-    WQN_SUPABASE_EXPECTED_HOST \
-    WQN_ALLOW_HTTP_SUPABASE_ORIGIN \
-    SITE_URL
-  do
-    append_build_arg_if_set args "$key"
-  done
+  for key in "${APP_BUILD_KEYS[@]}"; do append_build_arg_if_set args "$key"; done
+  args+=(--build-arg "BASE_NODE_IMAGE=$APP_BASE" --build-arg "WQN_BUILD_SECRET_VERSION=$SECRET_VERSION")
+  args+=(--label "cn.wqn.release.build-inputs.v1=$APP_SIGNATURE" --label "org.opencontainers.image.revision=$REVISION")
+  args+=(--metadata-file "$stage/app.metadata")
   append_proxy_build_args args
   args+=(.)
 
@@ -425,6 +417,8 @@ build_realtime() {
     -f "$WEB_DIR/Dockerfile.realtime"
   )
   append_proxy_build_args args
+  args+=(--build-arg "BASE_NODE_IMAGE=$RT_BASE" --metadata-file "$stage/realtime.metadata")
+  args+=(--label "cn.wqn.release.build-inputs.v1=$RT_SIGNATURE" --label "org.opencontainers.image.revision=$REVISION")
   args+=(.)
 
   cd "$WEB_DIR"
@@ -432,74 +426,29 @@ build_realtime() {
 }
 
 deploy_all() {
-  local local_stage remote_stage remote_stage_q deploy_rc
-  local_stage="$(mktemp -d)"
-  chmod 700 "$local_stage"
-
-  cleanup_release_stage() {
-    rm -rf -- "$local_stage"
-    if [[ -n "${remote_stage:-}" ]]; then
-      remote_stage_q="$(printf '%q' "$remote_stage")"
-      ssh "$SSH_HOST" "rm -rf -- $remote_stage_q" >/dev/null 2>&1 || true
+  local args=(--release --env-file "$ENV_FILE" --built-from "$stage/build.env" --service "$service"
+    --ssh-host "$SSH_HOST" --network "$RUNTIME_NETWORK" --app-container "$APP_CONTAINER"
+    --app-port "$APP_PORT" --app-file "$REMOTE_ENV_FILE" --realtime-container "$RT_CONTAINER"
+    --realtime-port "$RT_PORT" --realtime-file "$REMOTE_RT_ENV")
+  local component ref digest
+  for component in app realtime; do
+    [[ "$service" == all || "$component" == "$service" ]] || continue
+    if [[ "$component" == app ]]; then ref="$APP_IMAGE"; else ref="$RT_IMAGE"; fi
+    if (( ! PULL_ONLY )); then
+      digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$stage/$component.metadata")"
+      [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Missing image digest" >&2; return 1; }
+      ref="${ref%:*}@$digest"
     fi
-  }
-  trap cleanup_release_stage RETURN
-
-  make_runtime_env app "$local_stage/app.env"
-  make_env_hash_manifest "$local_stage/app.env" "$local_stage/app.sha256"
-  make_forbidden_key_file app "$local_stage/app.forbidden"
-  if (( ! SKIP_REALTIME )); then
-    make_runtime_env realtime "$local_stage/realtime.env"
-    make_env_hash_manifest "$local_stage/realtime.env" "$local_stage/realtime.sha256"
-    make_forbidden_key_file realtime "$local_stage/realtime.forbidden"
-  fi
-
-  step "Staging least-privilege runtime env files on ECS: $SSH_HOST"
-  remote_stage="$(ssh "$SSH_HOST" \
-    'umask 077; stage=$(mktemp -d "$HOME/.wqn-release-stage.XXXXXX") && chmod 700 "$stage" && printf "%s" "$stage"')"
-  remote_stage="${remote_stage//$'\r'/}"
-  if [[ ! "$remote_stage" =~ ^/[A-Za-z0-9_./-]+/\.wqn-release-stage\.[A-Za-z0-9]+$ ]]; then
-    echo "ERROR: remote host returned an invalid staging path." >&2
-    exit 1
-  fi
-
-  scp -q "$local_stage/app.env" "$local_stage/app.sha256" \
-    "$local_stage/app.forbidden" \
-    "$SSH_HOST:$remote_stage/"
-  if (( ! SKIP_REALTIME )); then
-    scp -q "$local_stage/realtime.env" "$local_stage/realtime.sha256" \
-      "$local_stage/realtime.forbidden" \
-      "$SSH_HOST:$remote_stage/"
-  fi
-
-  step "Deploying to ECS: $SSH_HOST"
-  set +e
-  ssh "$SSH_HOST" bash -s -- \
-    "$APP_IMAGE" \
-    "$RT_IMAGE" \
-    "$SKIP_REALTIME" \
-    "$APP_CONTAINER" \
-    "$APP_PORT" \
-    "$RT_CONTAINER" \
-    "$RT_PORT" \
-    "$RUNTIME_NETWORK" \
-    "$REMOTE_ENV_FILE" \
-    "$remote_stage" < "$REMOTE_RELEASE_SCRIPT"
-  deploy_rc=$?
-  set -e
-
-  # release-remote.sh removes its own stage. Avoid a redundant SSH cleanup on
-  # success while retaining cleanup for scp/remote-script failures.
-  if (( deploy_rc == 0 )); then
-    remote_stage=""
-  fi
-  (( deploy_rc == 0 )) || return "$deploy_rc"
+    args+=("--$component-image" "$ref")
+  done
+  python3 "$SCRIPT_DIR/env_update.py" "${args[@]}"
 }
 
 printf '\n========================================\n'
 printf ' WQN WSL Release\n'
 printf '========================================\n'
 printf 'Project:        %s\n' "$PROJECT_ROOT"
+printf 'Build engine:   %s\n' "$SCRIPT_DIR/release.sh"
 printf 'App tag:        %s\n' "$APP_TAG"
 printf 'Realtime tag:   %s\n' "$RT_TAG"
 printf 'App image:      %s\n' "$APP_IMAGE"
@@ -507,7 +456,7 @@ if (( ! SKIP_REALTIME )); then
   printf 'Realtime image: %s\n' "$RT_IMAGE"
 fi
 if [[ -n "$BUILD_PROXY" ]]; then
-  printf 'Build proxy:    %s\n' "$BUILD_PROXY"
+  printf 'Build proxy:    configured\n'
 else
   printf 'Build proxy:    direct (Docker Desktop -> F50P/OpenClash)\n'
 fi
@@ -522,6 +471,16 @@ else
 fi
 printf '========================================\n'
 
+if (( PULL_ONLY )); then deploy_all; exit; fi
+REVISION="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
+APP_BASE="$(python3 "$CONFIG" base "$stage/build.env" app)"
+RT_BASE="$(python3 "$CONFIG" base "$stage/build.env" realtime)"
+SECRET_VERSION="$(python3 "$CONFIG" secret-version "$stage/build.env")"
+APP_SIGNATURE="$(python3 "$CONFIG" signature "$stage/build.env" app)"
+RT_SIGNATURE="$(python3 "$CONFIG" signature "$stage/build.env" realtime)"
+fingerprint="$(builder_fingerprint)"
+APP_BUILDER="wqn-app-${fingerprint:0:16}"
+RT_BUILDER="wqn-realtime-${fingerprint:0:16}"
 step "Checking Docker Desktop / Buildx"
 if ! docker info >/dev/null 2>&1; then
   cat >&2 <<'ERR'
@@ -539,17 +498,24 @@ printf '%s\n' "$ACR_PASSWORD" |
 
 # Initialize builders before parallel build output begins. This also recreates
 # old builders once when their old proxy/config fingerprint differs.
-ensure_builder "$APP_BUILDER" "$APP_BUILDER_HASH_FILE"
-if (( ! SKIP_REALTIME )); then
-  ensure_builder "$RT_BUILDER" "$RT_BUILDER_HASH_FILE"
+# Configuration-addressed builder names share cache across worktrees. Serialize
+# initialization/recreation and keep explicit recreation away from active builds.
+lock_dir="${XDG_CACHE_HOME:-$HOME/.cache}/wqn-buildx"
+mkdir -p "$lock_dir"
+exec 9>"$lock_dir/$fingerprint.lock"
+flock -x 9
+if (( DEFAULT_BUILDER )); then
+  APP_BUILDER=default; RT_BUILDER=default
+else
+  if (( ! SKIP_APP )); then ensure_builder "$APP_BUILDER"; fi
+  if (( ! SKIP_REALTIME )); then ensure_builder "$RT_BUILDER"; fi
 fi
-
 step "Starting parallel build + push"
-(
-  set -o pipefail
-  build_app 2>&1 | sed -u 's/^/[APP] /'
-) &
-APP_PID=$!
+APP_PID=""
+if (( ! SKIP_APP )); then
+  (build_app 2>&1 | sed -u 's/^/[APP] /') &
+  APP_PID=$!
+fi
 
 if (( ! SKIP_REALTIME )); then
   (
@@ -562,8 +528,8 @@ else
 fi
 
 set +e
-wait "$APP_PID"
-APP_RC=$?
+APP_RC=0
+if [[ -n "$APP_PID" ]]; then wait "$APP_PID"; APP_RC=$?; fi
 if [[ -n "$RT_PID" ]]; then
   wait "$RT_PID"
   RT_RC=$?
@@ -571,6 +537,7 @@ else
   RT_RC=0
 fi
 set -e
+flock -u 9
 
 printf '\nBuild results: app=%d realtime=%d\n' "$APP_RC" "$RT_RC"
 if (( APP_RC != 0 || RT_RC != 0 )); then

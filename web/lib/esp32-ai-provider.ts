@@ -8,8 +8,15 @@ import {
   type Esp32AiAsrProvider,
 } from './esp32-ai-asr-selection';
 import { runStepFunAsrSse } from './stepfun-asr';
+import { voiceUpstreamErrorStatus } from './voice-upstream-status';
 import {
-  listAuthorizedNotebooks,
+  createVoiceOperation,
+  throwIfVoiceStopped,
+  waitForVoiceOperation,
+  sleepForVoiceOperation,
+  VoiceOperationStopped,
+} from './voice-operation';
+import {
   NotebookToolError,
   type NotebookAiAction,
   type NotebookToolContext,
@@ -24,9 +31,15 @@ import {
   type WordAiAction,
   type WordToolContext,
 } from '@/lib/words';
-import { findMcpTool, type McpToolContext } from '@/lib/mcp/tool-registry';
+import { buildAiToolExecutor } from '@/app/api/esp32/ai/transcribe-chat/v2-tools';
+import { loadVoiceContext } from './ai-tools/voice-context-server';
+import type { VoiceTimeContext } from './ai-tools/voice-context';
 import { isVoiceToolName } from '@/lib/mcp/tool-catalog';
-import { AI_TOOLS, AI_TOOL_PROMPT } from './ai-tools/voice-tools';
+import {
+  AI_TOOLS,
+  AI_TOOL_PROMPT,
+  appendAiToolPrompt,
+} from './ai-tools/voice-tools';
 export { AI_TOOLS, AI_TOOL_PROMPT };
 import { createServiceClient } from '@/lib/supabase-utils';
 import {
@@ -62,6 +75,7 @@ export class Esp32AiProviderError extends Error {
 }
 
 export interface Esp32AiProviderInput {
+  signal?: AbortSignal;
   audio: ArrayBuffer;
   sampleRate: number;
   channels: number;
@@ -192,6 +206,7 @@ interface DashScopeTaskResponse {
 }
 
 interface DashScopeProviderConfig {
+  signal?: AbortSignal;
   apiKey: string;
   chatApiKeyStd: string;
   chatApiKeyPro: string;
@@ -308,17 +323,14 @@ function actionSummariesFrom(
 // the projected definitions in ai-tools/voice-tools.ts (single source with
 // the MCP registry and the v2 streaming path).
 function safeToolCallDisplay(name: string): string {
-  if (name === 'list_authorized_notebooks') return '读取授权笔记本';
+  if (name === 'list_problem_sets') return '读取错题本';
+  if (name === 'list_problem_set_problems') return '读取错题列表';
   if (name === 'create_notebook_note') return '写入笔记';
   if (name === 'search_user_problems') return '搜索错题';
   if (name === 'get_problem_detail') return '读取错题详情';
   if (name === 'list_todos') return '读取 Todo';
   if (name === 'create_todo') return '创建 Todo';
   if (name === 'update_todo_status') return '更新 Todo';
-  if (name === 'list_authorized_word_decks') return '读取词库';
-  if (name === 'create_word_deck') return '创建词库';
-  if (name === 'add_word_entry') return '添加单词';
-  if (name === 'search_words') return '查询单词';
   return name ? `调用工具：${name}` : '调用工具';
 }
 
@@ -643,7 +655,7 @@ function providerErrorFromStatus(
     stage === 'asr'
       ? `DashScope ASR request failed (HTTP ${status})`
       : `DashScope chat request failed (HTTP ${status})`,
-    status
+    voiceUpstreamErrorStatus(status)
   );
 }
 
@@ -653,16 +665,26 @@ async function fetchJsonWithTimeout<T>(
   timeoutMs: number,
   stage: 'asr' | 'chat'
 ): Promise<T> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const operation = createVoiceOperation(timeoutMs, init.signal ?? undefined);
 
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
-    if (!response.ok) throw providerErrorFromStatus(response.status, stage);
+    throwIfVoiceStopped(operation.signal);
+    const response = await waitForVoiceOperation(
+      fetch(url, { ...init, signal: operation.signal }),
+      operation.signal
+    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw providerErrorFromStatus(response.status, stage);
+    }
 
     try {
-      return (await response.json()) as T;
+      return (await waitForVoiceOperation(
+        response.json(),
+        operation.signal
+      )) as T;
     } catch {
+      throwIfVoiceStopped(operation.signal);
       throw new Esp32AiProviderError(
         stage === 'asr' ? 'asr_failed' : 'model_failed',
         stage === 'asr'
@@ -672,6 +694,17 @@ async function fetchJsonWithTimeout<T>(
       );
     }
   } catch (error) {
+    throwIfVoiceStopped(
+      operation.signal,
+      () =>
+        new Esp32AiProviderError(
+          stage === 'asr' ? 'asr_timeout' : 'chat_timeout',
+          stage === 'asr'
+            ? 'DashScope ASR request timed out'
+            : 'DashScope chat request timed out',
+          504
+        )
+    );
     if (error instanceof Esp32AiProviderError) throw error;
     const isAbort = error instanceof Error && error.name === 'AbortError';
     throw new Esp32AiProviderError(
@@ -690,12 +723,8 @@ async function fetchJsonWithTimeout<T>(
       isAbort ? 504 : 502
     );
   } finally {
-    clearTimeout(timeout);
+    operation.dispose();
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 function createDashScopeAuthHeaders(apiKey: string): Record<string, string> {
@@ -718,6 +747,7 @@ async function submitParaformerTask(
     config.asrTaskUrl,
     {
       method: 'POST',
+      signal: config.signal,
       headers: {
         ...createDashScopeAuthHeaders(config.apiKey),
         'X-DashScope-Async': 'enable',
@@ -754,6 +784,7 @@ async function queryParaformerTask(
     `${config.taskStatusBaseUrl}/${encodeURIComponent(taskId)}`,
     {
       method: 'GET',
+      signal: config.signal,
       headers: createDashScopeAuthHeaders(config.apiKey),
     },
     config.asrTimeoutMs,
@@ -782,7 +813,7 @@ async function fetchTranscriptResultUrl(
 ): Promise<string> {
   const response = await fetchJsonWithTimeout<unknown>(
     url,
-    { method: 'GET' },
+    { method: 'GET', signal: config.signal },
     config.asrTimeoutMs,
     'asr'
   );
@@ -795,7 +826,9 @@ async function waitForParaformerTranscript(
   tracker?: StatusTracker
 ): Promise<string> {
   for (let attempt = 0; attempt < config.asrPollAttempts; attempt += 1) {
-    if (attempt > 0) await sleep(config.asrPollIntervalMs);
+    if (attempt > 0)
+      await sleepForVoiceOperation(config.asrPollIntervalMs, config.signal);
+    throwIfVoiceStopped(config.signal);
 
     const response = await queryParaformerTask(config, taskId);
     const status = response.output?.task_status?.toUpperCase();
@@ -875,6 +908,7 @@ async function runParaformerAsr(
     Awaited<ReturnType<typeof stageEsp32AiAudioFile>> | undefined;
 
   try {
+    throwIfVoiceStopped(config.signal);
     tracker?.mark('audio_stage', 'started');
     stagedAudio = await stageEsp32AiAudioFile({
       audio: input.audio,
@@ -883,6 +917,7 @@ async function runParaformerAsr(
       publicBaseUrl: config.publicBaseUrl,
       ttlMs: config.audioUrlTtlMs,
     });
+    throwIfVoiceStopped(config.signal);
     tracker?.mark('audio_stage', 'succeeded');
 
     tracker?.mark('asr_submit', 'started');
@@ -933,59 +968,6 @@ async function runDashScopeAsr(
   return runParaformerAsr(config, input, tracker);
 }
 
-async function buildAuthorizedNotebookPrompt(
-  ctx?: NotebookToolContext
-): Promise<string> {
-  if (!ctx) {
-    return '当前请求没有用户笔记本上下文，不能调用笔记本或错题工具。';
-  }
-
-  try {
-    const result = await listAuthorizedNotebooks(ctx);
-    if (result.notebooks.length === 0) {
-      return '当前用户没有授权给 AI 的空白笔记本。';
-    }
-
-    const notebooks = result.notebooks.filter(
-      (notebook): notebook is NonNullable<typeof notebook> => notebook !== null
-    );
-    if (notebooks.length === 0) {
-      return '当前用户没有授权给 AI 的空白笔记本。';
-    }
-
-    const lines = notebooks.map(notebook => {
-      const permissions = [
-        notebook.permissions.can_read ? 'read' : '',
-        notebook.permissions.can_create ? 'create' : '',
-        notebook.permissions.can_update ? 'update' : '',
-      ]
-        .filter(Boolean)
-        .join(',');
-      return `- ${notebook.title} (${notebook.id}) 科目:${notebook.subject_name || '未分类'} 权限:${permissions || 'none'} 笔记数:${notebook.note_count}`;
-    });
-
-    return `当前用户授权给 AI 的空白笔记本：\n${lines.join('\n')}`;
-  } catch {
-    return '当前无法读取授权笔记本列表；除非工具调用成功，否则不要声称写入笔记。';
-  }
-}
-
-function parseToolArguments(raw: string | undefined): Record<string, unknown> {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    throw new NotebookToolError(
-      'invalid_tool_arguments',
-      'Tool arguments are not valid JSON',
-      400
-    );
-  }
-}
-
 function safeToolErrorPayload(error: unknown) {
   if (error instanceof NotebookToolError) {
     return {
@@ -1029,7 +1011,10 @@ async function executeAiToolCall(
   ctx: Esp32AiToolContext | undefined,
   call: DashScopeToolCall,
   actions: Esp32AiAction[],
-  functionCalls?: Esp32AiFunctionCallSummary[]
+  functionCalls?: Esp32AiFunctionCallSummary[],
+  timeContext?: VoiceTimeContext,
+  requestId?: string,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const name = call.function?.name || '';
   if (!ctx) {
@@ -1062,45 +1047,36 @@ async function executeAiToolCall(
     };
   }
 
-  const tool = findMcpTool(name);
-  if (!tool) {
-    functionCalls?.push({
-      name,
-      status: 'failed',
-      display: `未知工具：${name}`,
-    });
-    return {
-      success: false,
-      error: { code: 'unknown_tool', message: `Unknown tool: ${name}` },
-    };
-  }
-
   try {
-    const args = parseToolArguments(call.function?.arguments);
-    const parsed = tool.argsSchema.safeParse(args);
-    if (!parsed.success) {
-      const details = parsed.error.issues
-        .slice(0, 3)
-        .map(
-          issue => `${issue.path.join('.') || 'arguments'}: ${issue.message}`
+    throwIfVoiceStopped(signal);
+    const executor = buildAiToolExecutor({ ...ctx, timeContext, requestId });
+    const executed = await executor(name, call.function?.arguments ?? '{}', {
+      callId: call.id ?? '',
+      signal,
+    });
+    if (!executed.ok) {
+      functionCalls?.push({
+        name,
+        status: 'failed',
+        display: ['unknown_outcome', 'operation_in_progress'].includes(
+          executed.error?.code ?? ''
         )
-        .join('; ');
-      throw new NotebookToolError(
-        'invalid_tool_arguments',
-        `Invalid tool arguments: ${details}`,
-        400
-      );
+          ? `${safeToolCallDisplay(name)}结果待确认`
+          : `${safeToolCallDisplay(name)}失败`,
+      });
+      return {
+        success: false,
+        error: {
+          ...executed.error,
+          code: executed.error?.code ?? 'tool_failed',
+          message:
+            executed.error?.code === 'database_error'
+              ? '工具数据库操作失败'
+              : (executed.error?.message ?? 'AI tool failed'),
+        },
+      };
     }
-    const toolCtx: McpToolContext = {
-      userId: ctx.userId,
-      conversationId: ctx.conversationId ?? null,
-      deviceId: ctx.deviceId ?? null,
-      supabase: ctx.supabase,
-    };
-    const result = await tool.handler(
-      toolCtx,
-      parsed.data as Record<string, unknown>
-    );
+    const result = executed.data;
 
     const action = extractAction(result);
     if (action) {
@@ -1115,6 +1091,7 @@ async function executeAiToolCall(
     }
     return { success: true, data: result };
   } catch (error) {
+    if (error instanceof VoiceOperationStopped) throw error;
     functionCalls?.push({
       name,
       status: 'failed',
@@ -1167,15 +1144,21 @@ async function runDashScopeChat(
   const functionCalls: Esp32AiFunctionCallSummary[] = [];
   const startedAt = Date.now();
   tracker?.mark('chat', 'started');
-  const notebookPrompt = await buildAuthorizedNotebookPrompt(toolContext);
+  const voiceContext = toolContext
+    ? await waitForVoiceOperation(loadVoiceContext(toolContext), config.signal)
+    : undefined;
+  const voiceTurnId = mintConversationId();
   const activeConversationId = conversationId || mintConversationId();
   const priorTurns = userId
-    ? await loadTurns(userId, activeConversationId)
+    ? await waitForVoiceOperation(
+        loadTurns(userId, activeConversationId),
+        config.signal
+      )
     : [];
   const messages: DashScopeRequestMessage[] = [
     {
       role: 'system',
-      content: `${config.systemPrompt}\n\n${AI_TOOL_PROMPT}\n\n${notebookPrompt}`,
+      content: appendAiToolPrompt(config.systemPrompt, voiceContext),
     },
   ];
   for (const turn of contextTurnsForLlm(priorTurns)) {
@@ -1184,18 +1167,27 @@ async function runDashScopeChat(
   messages.push({ role: 'user', content: `用户语音转写：${transcript}` });
 
   let lastRequestId: string | null = null;
-  for (let round = 0; round < 4; round += 1) {
+  for (let round = 0; round <= 4; round += 1) {
+    throwIfVoiceStopped(config.signal);
+    const hasTools = Boolean(toolContext) && round < 4;
+    if (round === 4)
+      messages.push({
+        role: 'system',
+        content:
+          '本轮工具调用已达上限。请根据已有工具回执说明结果和未完成部分；没有成功回执的写入不能说已保存。不要继续调用工具。',
+      });
     tracker?.mark('chat_round', 'started', `round=${round + 1}`);
     const response = await fetchJsonWithTimeout<DashScopeChatResponse>(
       `${baseUrl || config.openAiBaseUrl}/chat/completions`,
       {
         method: 'POST',
+        signal: config.signal,
         headers: createDashScopeAuthHeaders(authKey || config.chatApiKeyStd),
         body: JSON.stringify({
           model: chatModel || config.chatModel,
           messages,
-          tools: toolContext ? AI_TOOLS : undefined,
-          tool_choice: toolContext ? 'auto' : undefined,
+          tools: hasTools ? AI_TOOLS : undefined,
+          tool_choice: hasTools ? 'auto' : undefined,
           stream: false,
           temperature: 0.3,
         }),
@@ -1203,10 +1195,11 @@ async function runDashScopeChat(
       config.llmTimeoutMs,
       'chat'
     );
+    throwIfVoiceStopped(config.signal);
 
     lastRequestId = response.request_id || response.id || lastRequestId;
     const message = extractChatMessage(response);
-    const toolCalls = (message?.tool_calls || []).filter(
+    const toolCalls = (hasTools ? message?.tool_calls || [] : []).filter(
       call => call.type === 'function' || call.function?.name
     );
 
@@ -1227,6 +1220,7 @@ async function runDashScopeChat(
         `elapsed_ms=${Date.now() - startedAt}`
       );
       if (userId && replyText) {
+        throwIfVoiceStopped(config.signal);
         const now = new Date().toISOString();
         await appendTurns(
           userId,
@@ -1266,17 +1260,24 @@ async function runDashScopeChat(
     });
 
     for (const call of normalizedToolCalls) {
+      throwIfVoiceStopped(config.signal);
       const toolResult = await executeAiToolCall(
         toolContext,
         call,
         actions,
-        functionCalls
+        functionCalls,
+        voiceContext,
+        voiceTurnId,
+        config.signal
       );
       messages.push({
         role: 'tool',
         tool_call_id: call.id,
         content: JSON.stringify(toolResult),
       });
+      // A dispatched write is awaited and its receipt processed before stopping.
+      // Never cancel/replay it or dispatch a later tool after cancellation.
+      throwIfVoiceStopped(config.signal);
     }
     tracker?.mark(
       'function_call',
@@ -1320,6 +1321,7 @@ async function runSelectedAsrProvider(
         stepfunAsrHotwords: config.stepfunAsrHotwords,
         stepfunAsrEnableItn: config.stepfunAsrEnableItn,
         asrTimeoutMs: config.asrTimeoutMs,
+        signal: config.signal,
       },
       input.audio,
       input.sampleRate,
@@ -1334,6 +1336,34 @@ async function runAsrWithFallback(
   config: DashScopeProviderConfig,
   input: Esp32AiProviderInput,
   tracker: StatusTracker
+): ReturnType<typeof runAsrWithinBudget> {
+  const operation = createVoiceOperation(config.asrTimeoutMs, input.signal);
+  try {
+    throwIfVoiceStopped(operation.signal);
+    return await waitForVoiceOperation(
+      runAsrWithinBudget(
+        { ...config, signal: operation.signal },
+        input,
+        tracker
+      ),
+      operation.signal
+    );
+  } catch (error) {
+    throwIfVoiceStopped(
+      operation.signal,
+      () =>
+        new Esp32AiProviderError('asr_timeout', 'ASR deadline exceeded', 504)
+    );
+    throw error;
+  } finally {
+    operation.dispose();
+  }
+}
+
+async function runAsrWithinBudget(
+  config: DashScopeProviderConfig,
+  input: Esp32AiProviderInput,
+  tracker: StatusTracker
 ): Promise<{
   transcript: string;
   requestId: string | null;
@@ -1343,6 +1373,7 @@ async function runAsrWithFallback(
   tracker.mark('asr', 'started');
   let provider = config.asrProvider;
   try {
+    throwIfVoiceStopped(config.signal);
     const result = await runSelectedAsrProvider(
       config,
       input,
@@ -1356,6 +1387,7 @@ async function runAsrWithFallback(
     );
     return { ...result, provider };
   } catch (error) {
+    throwIfVoiceStopped(config.signal);
     if (
       !config.asrFallbackProvider ||
       !(error instanceof Esp32AiProviderError) ||
@@ -1388,6 +1420,7 @@ async function runAsrWithFallback(
 export async function runEsp32VoiceTranscription(
   input: Esp32AiProviderInput
 ): Promise<Esp32VoiceTranscriptionResult> {
+  throwIfVoiceStopped(input.signal);
   const config = getProviderConfig(false);
   if (!config) {
     throw new Esp32AiProviderError(
@@ -1400,6 +1433,7 @@ export async function runEsp32VoiceTranscription(
   const tracker = createStatusTracker(startedAt);
   tracker.mark('request', 'started');
   const result = await runAsrWithFallback(config, input, tracker);
+  throwIfVoiceStopped(input.signal);
   tracker.mark('request', 'succeeded');
   return {
     transcript: result.transcript,
@@ -1502,6 +1536,7 @@ export async function runEsp32WordAiLookup(input: {
 export async function runEsp32AiProvider(
   input: Esp32AiProviderInput
 ): Promise<Esp32AiProviderResult> {
+  throwIfVoiceStopped(input.signal);
   const config = getProviderConfig();
   if (!config) {
     throw new Esp32AiProviderError(
@@ -1515,6 +1550,7 @@ export async function runEsp32AiProvider(
   const tracker = createStatusTracker(startedAt);
   tracker.mark('request', 'started');
   const asr = await runAsrWithFallback(config, input, tracker);
+  throwIfVoiceStopped(input.signal);
   const toolContext = input.userId
     ? {
         userId: input.userId,
@@ -1529,19 +1565,34 @@ export async function runEsp32AiProvider(
     input.tier === 'pro' ? config.openAiBaseUrlPro : config.openAiBaseUrlStd;
   const selectedApiKey =
     input.tier === 'pro' ? config.chatApiKeyPro : config.chatApiKeyStd;
-  const chat = await runDashScopeChat(
-    config,
-    asr.transcript,
-    input.conversationId,
-    input.userId,
-    input.deviceId,
-    input.tier,
-    toolContext,
-    tracker,
-    selectedModel,
-    selectedBaseUrl,
-    selectedApiKey
-  );
+  const chatOperation = createVoiceOperation(config.llmTimeoutMs, input.signal);
+  let chat: Awaited<ReturnType<typeof runDashScopeChat>>;
+  try {
+    throwIfVoiceStopped(chatOperation.signal);
+    chat = await runDashScopeChat(
+      { ...config, signal: chatOperation.signal },
+      asr.transcript,
+      input.conversationId,
+      input.userId,
+      input.deviceId,
+      input.tier,
+      toolContext,
+      tracker,
+      selectedModel,
+      selectedBaseUrl,
+      selectedApiKey
+    );
+    throwIfVoiceStopped(chatOperation.signal);
+  } catch (error) {
+    throwIfVoiceStopped(
+      chatOperation.signal,
+      () =>
+        new Esp32AiProviderError('chat_timeout', 'Chat deadline exceeded', 504)
+    );
+    throw error;
+  } finally {
+    chatOperation.dispose();
+  }
   tracker.mark('request', 'succeeded');
 
   return {

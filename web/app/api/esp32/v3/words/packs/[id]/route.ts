@@ -30,7 +30,8 @@ async function downloadPack(
     const { pack, deck, body } = await getDownloadableWordPack(
       createServiceClient(),
       auth.userId,
-      id
+      id,
+      auth.wordLanguage
     );
     // Transport coding only: the stored pack stays plain JSONL; the manifest
     // advertises compression=zlib and the device inflates while streaming.

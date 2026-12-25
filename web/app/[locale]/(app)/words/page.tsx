@@ -1,3 +1,4 @@
+import { getTranslations as getFeatureTranslations } from 'next-intl/server';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/supabase/requireUser';
@@ -10,17 +11,19 @@ import {
 import WordsPageClient from './words-page-client';
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'Word 学习' };
+  const tFeature = await getFeatureTranslations('Words');
+
+  return { title: tFeature('vocabularyStudy') };
 }
 
 export default async function WordsPage() {
   const { user, supabase } = await requireUser();
   if (!user) redirect('/auth/login?redirect=/words');
 
-  const decks = await loadWordDecks(supabase, user.id, {
-    includeSystem: true,
-    limit: 100,
-  });
+  const [decks, presets] = await Promise.all([
+    loadWordDecks(supabase, user.id, { includeSystem: true, limit: 100 }),
+    loadWordDecks(supabase, user.id, { presetsOnly: true }),
+  ]);
   const service = createServiceClient();
   const [summaries, sessions] = await Promise.all([
     loadWordDeckStudySummaries(
@@ -34,6 +37,7 @@ export default async function WordsPage() {
   return (
     <WordsPageClient
       initialDecks={decks}
+      presetDecks={presets}
       initialSummaries={summaries}
       initialSessions={sessions}
     />
