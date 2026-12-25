@@ -3,6 +3,7 @@ import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase-utils';
 import { withSecurity } from '@/lib/security-middleware';
 import { clientAllowsRedirectUri, resolveClient } from '@/lib/oauth/clients';
+import { DEVICE_GRANT_TYPE, exchangeDeviceCode } from '@/lib/oauth/device';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   DEFAULT_OAUTH_SCOPE,
@@ -19,8 +20,8 @@ import {
 
 // Token endpoint (RFC 6749 section 3.2) for the built-in authorization server.
 //
-// Supports the authorization_code grant with PKCE and the refresh_token grant
-// with rotation. Every token is bound to the canonical MCP resource URI
+// Supports PKCE authorization codes, device authorization and rotating refresh
+// tokens. Every token is bound to the canonical MCP resource URI
 // (RFC 8707) so that /api/mcp can reject a token minted for another audience.
 
 export const runtime = 'nodejs';
@@ -31,6 +32,14 @@ interface IssuedTokens {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
+}
+
+function newTokenPair(): IssuedTokens {
+  return {
+    accessToken: generateOAuthAccessToken(),
+    refreshToken: generateOAuthRefreshToken(),
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+  };
 }
 
 function oauthError(
@@ -85,15 +94,14 @@ async function issueTokenPair(
   svc: SupabaseClient,
   input: { userId: string; clientId: string; scope: string; resource: string }
 ): Promise<IssuedTokens | null> {
-  const accessToken = generateOAuthAccessToken();
-  const refreshToken = generateOAuthRefreshToken();
+  const tokens = newTokenPair();
   const now = Date.now();
 
   const { error } = await svc.from('oauth_tokens').insert({
     user_id: input.userId,
     client_id: input.clientId,
-    access_token_hash: hashOAuthSecret(accessToken),
-    refresh_token_hash: hashOAuthSecret(refreshToken),
+    access_token_hash: hashOAuthSecret(tokens.accessToken),
+    refresh_token_hash: hashOAuthSecret(tokens.refreshToken),
     scope: input.scope,
     resource: input.resource,
     access_token_expires_at: new Date(
@@ -112,7 +120,7 @@ async function issueTokenPair(
     return null;
   }
 
-  return { accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS };
+  return tokens;
 }
 
 function tokenResponse(tokens: IssuedTokens, scope: string): NextResponse {
@@ -126,20 +134,6 @@ function tokenResponse(tokens: IssuedTokens, scope: string): NextResponse {
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );
-}
-
-/** Revoke every live token of a (user, client) grant. */
-async function revokeGrant(
-  svc: SupabaseClient,
-  userId: string,
-  clientId: string
-): Promise<void> {
-  await svc
-    .from('oauth_tokens')
-    .update({ revoked_at: new Date().toISOString() })
-    .eq('user_id', userId)
-    .eq('client_id', clientId)
-    .is('revoked_at', null);
 }
 
 /**
@@ -300,12 +294,11 @@ async function handleRefreshTokenGrant(
   // The refresh token is a 256-bit secret, so it gates the client resolution
   // rather than the other way round -- see the same ordering note in the
   // authorization_code grant.
+  const refreshHash = hashOAuthSecret(refreshToken);
   const { data: row, error } = await svc
     .from('oauth_tokens')
-    .select(
-      'id, user_id, client_id, scope, resource, revoked_at, refresh_token_expires_at'
-    )
-    .eq('refresh_token_hash', hashOAuthSecret(refreshToken))
+    .select('id, user_id, client_id')
+    .eq('refresh_token_hash', refreshHash)
     .maybeSingle();
 
   if (error) {
@@ -324,11 +317,31 @@ async function handleRefreshTokenGrant(
     return oauthError(400, 'invalid_client', 'Unknown client');
   }
 
-  // Reuse detection (OAuth 2.1): this refresh token was already rotated away,
-  // so either it leaked or a client is replaying it. Either way the whole
-  // grant for this (user, client) pair is untrustworthy and gets revoked.
-  if (row.revoked_at) {
-    await revokeGrant(svc, row.user_id, row.client_id);
+  const tokens = newTokenPair();
+  const { data, error: rotationError } = await svc.rpc(
+    'oauth_rotate_refresh_token',
+    {
+      p_current_refresh_token_hash: refreshHash,
+      p_client_id: clientId,
+      p_resource: audience,
+      p_access_token_hash: hashOAuthSecret(tokens.accessToken),
+      p_refresh_token_hash: hashOAuthSecret(tokens.refreshToken),
+      p_access_ttl_seconds: tokens.expiresIn,
+      p_refresh_ttl_seconds: REFRESH_TOKEN_TTL_SECONDS,
+    }
+  );
+  if (rotationError) {
+    logger.error('OAuth refresh transaction failed', undefined, {
+      component: 'OAuthToken',
+      action: 'rotate',
+      errorCode: rotationError.code,
+    });
+    return serverError();
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    return serverError();
+
+  if (data.status === 'reused') {
     logger.security('Refresh token reuse detected, grant revoked', 'high', {
       component: 'OAuthToken',
       action: 'refreshReuse',
@@ -337,49 +350,17 @@ async function handleRefreshTokenGrant(
     });
     return oauthError(400, 'invalid_grant', 'Refresh token is no longer valid');
   }
-
-  if (
-    row.refresh_token_expires_at &&
-    new Date(row.refresh_token_expires_at).getTime() <= Date.now()
-  ) {
+  if (data.status === 'expired')
     return oauthError(400, 'invalid_grant', 'Refresh token has expired');
-  }
-  if (row.resource !== null && row.resource !== audience) {
+  if (data.status === 'audience_mismatch')
     return oauthError(400, 'invalid_grant', 'Refresh token audience mismatch');
-  }
-
-  // Rotation: claim the old row before minting its replacement, using the
-  // same conditional-update trick as the authorization code.
-  const { data: rotated, error: rotateError } = await svc
-    .from('oauth_tokens')
-    .update({ revoked_at: new Date().toISOString() })
-    .eq('id', row.id)
-    .is('revoked_at', null)
-    .select('id')
-    .maybeSingle();
-
-  if (rotateError) {
-    logger.error('Refresh token rotation failed', rotateError, {
-      component: 'OAuthToken',
-      action: 'rotate',
-    });
-    return serverError();
-  }
-  if (!rotated) {
-    await revokeGrant(svc, row.user_id, row.client_id);
-    return oauthError(400, 'invalid_grant', 'Refresh token is no longer valid');
-  }
-
-  const scope = row.scope || DEFAULT_OAUTH_SCOPE;
-  const tokens = await issueTokenPair(svc, {
-    userId: row.user_id,
-    clientId: row.client_id,
-    scope,
-    resource: audience,
-  });
-  if (!tokens) return serverError();
-
-  return tokenResponse(tokens, scope);
+  if (data.status === 'unknown')
+    return oauthError(400, 'invalid_grant', 'Unknown refresh token');
+  if (data.status === 'inactive')
+    return oauthError(400, 'invalid_grant', 'The account is inactive');
+  if (data.status === 'rotated' && typeof data.scope === 'string')
+    return tokenResponse(tokens, data.scope);
+  return serverError();
 }
 
 async function handleToken(req: NextRequest): Promise<NextResponse> {
@@ -393,6 +374,8 @@ async function handleToken(req: NextRequest): Promise<NextResponse> {
   const svc = createServiceClient();
 
   switch (grantType) {
+    case DEVICE_GRANT_TYPE:
+      return exchangeDeviceCode(params);
     case 'authorization_code':
       return handleAuthorizationCodeGrant(svc, params);
     case 'refresh_token':

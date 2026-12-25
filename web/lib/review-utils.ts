@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
+import { readAllQueryPages } from './query-pagination';
 import {
   Problem,
   FilterConfig,
@@ -11,6 +12,17 @@ import {
   ReviewSessionState,
   ReviewSessionSummary,
 } from './types';
+
+type FilteredProblemRow = Database['public']['Tables']['problems']['Row'] & {
+  problem_tag?: { tags: { id: string; name: string } | null }[];
+  matching_tags?: unknown;
+};
+
+function problemPartTypeFilter(types: FilterConfig['problem_types']): string {
+  return types
+    .map(type => `parts.cs.${JSON.stringify(JSON.stringify([{ type }]))}`)
+    .join(',');
+}
 
 /**
  * Query problems matching filter criteria for a smart problem set.
@@ -24,37 +36,31 @@ export async function getFilteredProblems(
   userId: string,
   subjectId: string,
   filterConfig: FilterConfig,
-  ownerUserId?: string
+  ownerUserId?: string,
+  page?: { offset: number; limit: number },
+  source?: { columns?: string; now?: Date }
 ): Promise<Problem[]> {
   const effectiveUserId = ownerUserId ?? userId;
 
-  // Handle tag filtering via junction table
-  let problemIds: string[] | null = null;
-  if (filterConfig.tag_ids.length > 0) {
-    const { data: tagLinks } = await supabase
-      .from('problem_tag')
-      .select('problem_id')
-      .in('tag_id', filterConfig.tag_ids)
-      .eq('user_id', effectiveUserId);
-
-    problemIds = tagLinks?.map(link => link.problem_id) || [];
-    if (problemIds.length === 0) return [];
-  }
+  // Filter the parent query through the relation so the API row limit cannot
+  // truncate tag membership before the requested problem page is selected.
+  const hasTagFilter = filterConfig.tag_ids.length > 0;
+  const selected = source?.columns ?? '*,problem_tag(tags:tag_id(id,name))';
+  const columns = hasTagFilter
+    ? selected + ',matching_tags:problem_tag!inner(problem_id)'
+    : selected;
 
   let query = supabase
     .from('problems')
-    .select(
-      `
-      *,
-      problem_tag(tags:tag_id(id, name))
-    `
-    )
+    .select(columns)
     .eq('user_id', effectiveUserId)
     .eq('subject_id', subjectId);
 
   // Filter by tag-matched problem IDs
-  if (problemIds) {
-    query = query.in('id', problemIds);
+  if (hasTagFilter) {
+    query = query
+      .in('matching_tags.tag_id', filterConfig.tag_ids)
+      .eq('matching_tags.user_id', effectiveUserId);
   }
 
   // Filter by status
@@ -64,12 +70,12 @@ export async function getFilteredProblems(
 
   // Filter by problem type
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   // Filter by last reviewed date
   if (filterConfig.days_since_review != null) {
-    const cutoffDate = new Date();
+    const cutoffDate = new Date(source?.now ?? Date.now());
     cutoffDate.setDate(cutoffDate.getDate() - filterConfig.days_since_review);
     const cutoffIso = cutoffDate.toISOString();
 
@@ -84,22 +90,27 @@ export async function getFilteredProblems(
     // No days filter but include_never_reviewed = true is the default (no additional filter)
   }
 
-  const { data, error } = await query.order('created_at', {
-    ascending: false,
-  });
+  query = query
+    .order('created_at', {
+      ascending: false,
+    })
+    .order('id', { ascending: false });
+  const { data, error } = page
+    ? await query.range(page.offset, page.offset + page.limit - 1)
+    : await readAllQueryPages((offset, limit) =>
+        query.range(offset, offset + limit - 1)
+      );
 
   if (error) {
     throw new Error(`Failed to query problems: ${error.message}`);
   }
 
   // Transform tags like /api/problems does
-  return (data || []).map(problem => {
-    const tags =
-      problem.problem_tag?.map((pt: any) => pt.tags).filter(Boolean) || [];
-    return {
-      ...problem,
-      tags,
-    };
+  return ((data || []) as unknown as FilteredProblemRow[]).map(row => {
+    const tags = row.problem_tag?.map(link => link.tags).filter(Boolean) || [];
+    const problem = { ...row, tags };
+    delete problem.matching_tags;
+    return problem;
   }) as unknown as Problem[];
 }
 
@@ -119,27 +130,24 @@ export async function getFilteredProblemsCount(
 ): Promise<number> {
   const effectiveUserId = ownerUserId ?? userId;
 
-  // Handle tag filtering via junction table
-  let problemIds: string[] | null = null;
-  if (filterConfig.tag_ids.length > 0) {
-    const { data: tagLinks } = await supabase
-      .from('problem_tag')
-      .select('problem_id')
-      .in('tag_id', filterConfig.tag_ids)
-      .eq('user_id', effectiveUserId);
-
-    problemIds = tagLinks?.map(link => link.problem_id) || [];
-    if (problemIds.length === 0) return 0;
-  }
+  const hasTagFilter = filterConfig.tag_ids.length > 0;
 
   let query = supabase
     .from('problems')
-    .select('id', { count: 'exact', head: true })
+    .select(
+      hasTagFilter ? 'id,matching_tags:problem_tag!inner(problem_id)' : 'id',
+      {
+        count: 'exact',
+        head: true,
+      }
+    )
     .eq('user_id', effectiveUserId)
     .eq('subject_id', subjectId);
 
-  if (problemIds) {
-    query = query.in('id', problemIds);
+  if (hasTagFilter) {
+    query = query
+      .in('matching_tags.tag_id', filterConfig.tag_ids)
+      .eq('matching_tags.user_id', effectiveUserId);
   }
 
   if (filterConfig.statuses.length > 0) {
@@ -147,7 +155,7 @@ export async function getFilteredProblemsCount(
   }
 
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   if (filterConfig.days_since_review != null) {
@@ -216,7 +224,7 @@ export async function isFilteredProblemMember(
   }
 
   if (filterConfig.problem_types.length > 0) {
-    query = query.in('problem_type', filterConfig.problem_types);
+    query = query.or(problemPartTypeFilter(filterConfig.problem_types));
   }
 
   if (filterConfig.days_since_review != null) {

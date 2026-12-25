@@ -3,7 +3,7 @@ name: Security analysis
 on:
   pull_request:
   push:
-    branches: [main, release/note-baseline-prod, "ci/**"]
+    branches: [main, release/note-baseline-prod, "validation/note4", "ci/**"]
   schedule:
     - cron: "40 18 * * *"
   workflow_dispatch:
@@ -40,9 +40,9 @@ jobs:
           java-version: "17"
       - name: Install Android SDK
         if: matrix.language == 'java-kotlin'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install semgrep==1.180.0

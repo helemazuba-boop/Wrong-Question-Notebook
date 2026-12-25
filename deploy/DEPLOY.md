@@ -2,6 +2,24 @@
 
 > Supabase 迁移到 `data.helema.cn` 的数据库、Storage、OpenResty/Kong、密钥轮换和回滚流程见 [supabase-selfhost/README.md](./supabase-selfhost/README.md)。
 
+## Web 发布与运行时配置
+
+Windows 运行 `deploy/web-deploy.bat`，选择源码工作树。WSL 在相应工作树运行 `bash deploy/release.sh`。两个入口默认从 Git 主工作树读取 `web/.env.production`。使用其他配置时显式传入 `--env-file PATH`。主源缺失会终止操作。所选旧工作树需先取得独立发布脚本。生产配置位于构建上下文之外或使用被排除的根目录 `.env.*` 文件名。
+
+运行 `bash deploy/update-env.sh --check` 做本地校验，`--preview` 查看 ECS 上的实际差异。省略选项进入默认 No 的确认菜单。`--service app|realtime|all` 选择组件，默认 all。预览列出键名、操作及容器影响。策略标记为可显示的非敏感项会显示前后值。完整发布使用同一策略直接装入最新配置。热更新使用正在运行的本地镜像 ID。第一次使用旧镜像时先完整发布一次以建立可验证的构建记录。涉及共享凭证时同时选择两端。基础镜像、Server Actions 密钥或站点构建配置变化需要重新发布对应镜像。
+
+远端按操作保存受限权限的配置备份，并在确认健康之前保留旧容器。连接中断后先查看预览，若提示存在遗留事务，运行 `bash deploy/update-env.sh --recover`，确认后恢复上次操作。实际 ENV 和备份位于 ECS 登录账号的 home 下。App 默认为 `.env.wqn-app`，Realtime 为 `.env.wqn-realtime`。
+
+Node 基础镜像在两个 Dockerfile 中按同一摘要固定。更新摘要作为独立依赖变更验证。原来的官方浮动标签配置使用仓库固定值；显式私有镜像可用 `BASE_NODE_IMAGE` 指定。构建代理和 BuildKit 配置相同的工作树复用同一 builder。`--no-deploy` 表示构建并推送，纯本地镜像验证使用 Buildx 的 `--load`。
+
+手工 Compose 使用同一份策略。每次从主源重新生成权限受限的临时目录；Compose 需要支持 `env_file.format: raw`。将 `WQN_COMPOSE_ENV_DIR` 设为该目录后，同时传入基础文件和生成的构建参数：
+
+```bash
+export WQN_COMPOSE_ENV_DIR="$(mktemp -d)/inputs"
+bash deploy/update-env.sh --render-compose "$WQN_COMPOSE_ENV_DIR"
+docker compose --env-file "$(python3 deploy/release_config.py path)" -f web/docker-compose.yml -f "$WQN_COMPOSE_ENV_DIR/inputs.json" config --quiet
+```
+
 ## 架构概览
 
 ```
@@ -101,11 +119,8 @@ ACR_PASSWORD=your-acr-password       # 你在 ACR 里设置的固定密码
 # 构建推送后自动部署到 SSH Host `aliyun`
 .\deploy\build-and-push.ps1 -DeployAliyun
 
-# 或使用双击友好的 bat 入口，默认会构建、推送并部署到 SSH Host `aliyun`
-.\deploy\build.bat
-
-# bat 入口带其他参数时仍会默认部署到阿里云
-.\deploy\build.bat -Tag "v1.0.0"
+# 或使用双击友好的 bat 入口：选 worktree，然后构建、推送并部署到 SSH Host `aliyun`
+.\deploy\web-deploy.bat
 ```
 
 ### 可选：自动推送到阿里云 ECS
@@ -119,17 +134,7 @@ Host aliyun
     IdentityFile ~/.ssh/your-key.pem
 ```
 
-带 `-DeployAliyun` 参数时（或直接运行 `deploy\build.bat` 时），脚本会在镜像推送成功后执行远程部署：
-
-```bash
-docker pull <本次构建的镜像>
-docker stop wqn-app || true
-docker rm wqn-app || true
-docker network inspect wqn-runtime || docker network create wqn-runtime
-docker run -d --name wqn-app --network wqn-runtime --network-alias wqn \
-  -p 3000:3000 <本次构建的镜像>
-docker image prune -f
-```
+完整发布先拉取已经推送的镜像摘要，核对构建输入与当前 ENV，再创建新的目标容器。健康检查和 ENV 校验成功后，清理此次替换保留的旧容器。
 
 远程部署只会从本地配置生成主应用运行时白名单文件；
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` 仅通过 BuildKit secret 参与构建，不会进入容器环境。
@@ -168,7 +173,7 @@ nano .env.production   # 填写真实值
 必需的配置项：
 
 ```bash
-# ACR 凭证（deploy.sh 用来登录和拉取镜像）
+# ACR 凭证（部署时用来登录和拉取镜像）
 ACR_SERVER=registry.cn-hangzhou.aliyuncs.com
 ACR_NAMESPACE=your-namespace
 ACR_REPO=wqn
@@ -193,34 +198,13 @@ GEMINI_API_KEY=your-gemini-api-key
 SITE_URL=https://your-domain.com
 ```
 
-### 3.2 部署脚本（推荐方式）
+### 3.2 部署由发布主机驱动
 
-在目标机器上运行：
+不再需要把 `deploy` 目录同步到目标机器上执行脚本：发布主机通过 SSH 直接完成
+（`deploy\web-deploy.bat` → `deploy/release.sh` → ECS 上的容器替换流程）。
+目标机器只需要 Docker、ACR 登录凭证和 `wqn-runtime` 网络。
 
-```bash
-# 下载/同步 deploy 目录（包含 deploy.sh、docker-compose.yml、.env.production）
-# 假设你已通过 scp/sync 将项目同步到目标机器
-
-cd /path/to/deploy
-
-# 首次部署
-./deploy.sh
-
-# 查看日志
-./deploy.sh --logs
-
-# 查看状态
-./deploy.sh --status
-
-# 停止服务
-./deploy.sh --stop
-
-# 重启服务
-./deploy.sh --restart
-
-# 仅拉取镜像
-./deploy.sh --pull-only
-```
+回滚不需要额外机制：ACR 保留每一次发布推送过的镜像，用旧 tag 重新发布即可。
 
 ### 3.3 手动 Docker 部署（备用）
 
@@ -321,7 +305,7 @@ server {
 
 # 或手动
 docker pull registry.cn-hangzhou.aliyuncs.com/wqn/wqn:latest
-docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml -f "$WQN_COMPOSE_ENV_DIR/inputs.json" up -d
 ```
 
 ### Q: 如何回滚到旧版本？
@@ -358,5 +342,5 @@ docker logs wqn --tail 100
 
 # 完全重建
 docker compose -f docker-compose.yml down --rmi all
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml -f "$WQN_COMPOSE_ENV_DIR/inputs.json" up -d --build
 ```

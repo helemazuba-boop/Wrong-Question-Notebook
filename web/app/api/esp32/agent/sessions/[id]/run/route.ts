@@ -22,8 +22,18 @@ import {
   OpenCodeSessionAccessError,
   resolveOpenCodeBinding,
   submitOpenCodePrompt,
+  inspectOpenCodeControlledRun,
+  switchOpenCodeModel,
+  loadOpenCodeSessionOutcome,
 } from '@/lib/opencode-agent-gateway';
 import { abandonQuestionSequences } from '@/lib/opencode-agent-question-sequence';
+import {
+  armOpenCodeTask,
+  openCodeControl,
+  captureOpenCodeTask,
+  finishObservedOpenCodeTask,
+  type OpenCodeTask,
+} from '@/lib/opencode-agent-control';
 
 export const runtime = 'nodejs';
 // Self-hosted `next start` ignores this hint; it documents the gateway's
@@ -55,11 +65,34 @@ function jsonError(
 
 /**
  * Where a relay outcome lands in the idempotency ledger. A null return means
- * "no terminal write": the device disconnected or an observe attach ended
- * without a terminator, so the run may still be executing upstream and the row
- * must stay in_flight for a same-id retry to attach to. Writing a terminal
- * state here would make that retry skip a run that is still going; the lease
- * is what retires a row whose route never came back.
+ * "no terminal write": an observe attach ended without a terminator, so the
+ * run may still be executing upstream and the row must stay in_flight for a
+ * same-id retry to attach to. Writing a terminal state here would make that
+ * retry skip a run that is still going; the lease is what retires a row whose
+ * route never came back.
+ *
+ * `client_closed` is deliberately NOT in that set. It means the device hung up
+ * mid-run, and the row it owns is a *run* claim -- but the device is by
+ * definition no longer around to be told anything, so the only thing this
+ * write can still do is stop the row from pinning the session. Leaving it
+ * in_flight pinned every future submission for that (device, session) pair for
+ * the full 30-minute lease: a hang the device cannot see and cannot clear,
+ * because from its side it simply gets a busy signal for half an hour. The
+ * lease would retire the row eventually, but half an hour of "busy" is not a
+ * recovery path anyone would accept, so the row is retired here instead.
+ *
+ * The trade is stated honestly rather than hidden: a same-id retry after a
+ * detach now gets a `failed/detached` row instead of the `attached` row that
+ * used to let it link onto a run still going upstream. That is right for a
+ * device that vanished -- if it is really gone, nothing wants that run, and if
+ * it comes back it submits a fresh id. Nothing in the current UI retries a run
+ * automatically behind a recording confirm, so no existing path reaches it.
+ *
+ * `error_code` is a bare unconstrained `text` column on this table, so
+ * `'detached'` needs no enum migration; it is only ever read by a human
+ * looking at the ledger. The state is `failed`, not `completed`, because the
+ * upstream run may well have gone on to succeed -- this records that *this
+ * device's* delivery failed, not that the work failed.
  */
 function terminalLedgerWrite(
   outcome: OpenCodeRelayOutcome
@@ -76,8 +109,11 @@ function terminalLedgerWrite(
     case 'upstream_ended':
       return { state: 'failed', errorCode: 'stream_incomplete' };
     case 'observe_ended':
-    case 'client_closed':
+      // An observe attach carries no run claim of its own -- the claim belongs
+      // to whichever run route opened it -- so an observe ending never writes.
       return null;
+    case 'client_closed':
+      return { state: 'failed', errorCode: 'detached' };
   }
 }
 
@@ -167,6 +203,7 @@ export async function POST(
             writer.emit('agent.status', { session_id: id, status: 'idle' });
           });
         case 'attached': {
+          const observedTask = await captureOpenCodeTask(binding, id);
           // A retry of a run that is still in flight: watch it, never
           // resubmit. The upstream stream is live-only, exactly like the
           // events route.
@@ -174,14 +211,17 @@ export async function POST(
           return createSseResponse(async writer => {
             writer.emit('agent.attached', { session_id: id });
             try {
-              await relayOpenCodeEvents({
+              const outcome = await relayOpenCodeEvents({
                 upstream: upstream.body!,
                 writer,
                 sessionId: id,
-                mode: 'run',
+                mode: 'observe',
                 detail,
                 probe: createOpenCodePendingProbe(binding),
               });
+              await finishObservedOpenCodeTask(observedTask, outcome, () =>
+                loadOpenCodeSessionOutcome(binding, id)
+              );
             } catch {
               writer.emit('agent.error', {
                 session_id: id,
@@ -197,10 +237,62 @@ export async function POST(
       }
     }
 
+    let controlledTask: OpenCodeTask | null = null;
+    if (binding.modelPolicy.enabled && requestId !== null) {
+      try {
+        const needsFallback = await inspectOpenCodeControlledRun(binding, id);
+        controlledTask = await armOpenCodeTask(binding, {
+          userId: auth.userId,
+          deviceId: auth.deviceId,
+          requestId,
+          sessionId: id,
+        });
+        if (
+          controlledTask.state !== 'armed' ||
+          controlledTask.request_count > 0
+        )
+          throw new Error('A previous physical execution may still exist');
+        if (needsFallback || controlledTask.primary_cooling) {
+          await openCodeControl('fallback', {
+            taskId: controlledTask.id,
+            reason: 'model_unavailable',
+          });
+          await switchOpenCodeModel(binding, id);
+        } else {
+          await switchOpenCodeModel(binding, id, binding.modelPolicy.primary);
+        }
+      } catch {
+        if (
+          controlledTask?.state === 'armed' &&
+          controlledTask.request_count === 0
+        )
+          await openCodeControl('finish', {
+            taskId: controlledTask.id,
+            state: 'failed',
+          }).catch(() => undefined);
+        if (ownsClaim)
+          await completeAgentRunRequest({
+            deviceId: auth.deviceId,
+            requestId,
+            state: 'failed',
+            errorCode: 'control_unavailable',
+          });
+        throw new OpenCodeGatewayError(
+          'disabled',
+          'OpenCode controlled execution is unavailable',
+          503
+        );
+      }
+    }
     let upstream: Response;
     try {
       upstream = await openOpenCodeEventStream(binding, req.signal);
     } catch (error) {
+      if (controlledTask)
+        await openCodeControl('finish', {
+          taskId: controlledTask.id,
+          state: 'failed',
+        }).catch(() => undefined);
       if (ownsClaim && requestId !== null) {
         // Nothing was submitted, so a retry must not find an in_flight row
         // and attach to a run that does not exist.
@@ -227,13 +319,20 @@ export async function POST(
       let terminal: ReturnType<typeof terminalLedgerWrite> = null;
       try {
         try {
-          await submitOpenCodePrompt(binding, id, parsed.text, req.signal);
+          await submitOpenCodePrompt(
+            binding,
+            id,
+            parsed.text,
+            req.signal,
+            controlledTask?.id
+          );
         } catch {
           await upstream.body?.cancel().catch(() => undefined);
           writer.emit('agent.error', {
             session_id: id,
             message: 'OpenCode rejected the prompt',
           });
+          writer.emit('agent.status', { session_id: id, status: 'idle' });
           terminal = { state: 'failed', errorCode: 'submit_rejected' };
           return;
         }
@@ -260,6 +359,21 @@ export async function POST(
           terminal = { state: 'failed', errorCode: 'stream_disconnected' };
         }
       } finally {
+        if (controlledTask && terminal !== null) {
+          // Detaching a device is not proof that the upstream run stopped.
+          const state =
+            terminal.state === 'completed'
+              ? 'completed'
+              : ['execution_failed', 'interrupted'].includes(
+                    terminal.errorCode ?? ''
+                  )
+                ? 'failed'
+                : 'unknown';
+          await openCodeControl('finish', {
+            taskId: controlledTask.id,
+            state,
+          }).catch(() => undefined);
+        }
         // The run is over: any half-answered multi-field sequence belongs to
         // a form upstream has already settled or cancelled.
         if (terminal !== null) abandonQuestionSequences(id);

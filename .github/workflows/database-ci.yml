@@ -2,7 +2,7 @@ name: Database CI
 on:
   pull_request:
   push:
-    branches: [main, release/note-baseline-prod, "ci/**"]
+    branches: [main, release/note-baseline-prod, "validation/note4", "ci/**"]
   schedule:
     - cron: "0 19 * * *"
   workflow_dispatch:
@@ -24,9 +24,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 2.120.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install account lifecycle test dependencies
+        run: npm ci --prefix web
+      - name: Verify isolated stack allocation and cleanup guards
+        run: python3 -m unittest discover -s web/scripts/ci -p '*_test.py'
       - name: Apply migrations from an empty database
         if: matrix.mode == 'clean'
         run: |
@@ -40,7 +49,7 @@ jobs:
         run: bash web/scripts/ci/supabase.sh upgrade
       - name: Save database logs
         if: failure()
-        run: docker logs supabase_db_wqn-ci > artifacts/database.log 2>&1
+        run: bash web/scripts/ci/supabase.sh logs > artifacts/database.log 2>&1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

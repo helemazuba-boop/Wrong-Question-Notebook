@@ -1,5 +1,6 @@
 // Note: Caching is now handled at the call site level to prevent data leakage
 import { getFilteredProblems } from './review-utils';
+import { readAllQueryPages } from './query-pagination';
 import { FilterConfig } from './types';
 import {
   createServiceClient,
@@ -55,11 +56,20 @@ export async function checkLimitedAccess(
  */
 export async function checkProblemSetAccess(
   supabase: any,
-  problemSet: { user_id: string; sharing_level: string },
+  problemSet: {
+    user_id: string;
+    sharing_level: string;
+    moderation_status?: string;
+  },
   userId: string | null,
   userEmail: string | null,
   problemSetId: string
 ): Promise<boolean> {
+  if (
+    problemSet.moderation_status === 'hidden' &&
+    problemSet.user_id !== userId
+  )
+    return false;
   const isPublic = problemSet.sharing_level === 'public';
 
   // Anonymous users can only access public sets
@@ -118,7 +128,7 @@ export function transformProblemSetProblems(problemSetProblems: any[]): any[] {
 const PROBLEM_SET_COLUMNS = `
   id, user_id, subject_id, name, description, sharing_level,
   created_at, updated_at, is_smart, filter_config, session_config,
-  allow_copying, is_listed, discovery_subject
+  allow_copying, is_listed, discovery_subject, moderation_status, moderation_message
 `;
 
 /**
@@ -212,10 +222,13 @@ export async function getProblemSetWithFullData(
     }));
   } else {
     // Manual sets: fetch problems via junction table (separate query)
-    const { data: junctionRows, error: problemsError } = await supabase
-      .from('problem_set_problems')
-      .select(
-        `
+    const { data: junctionRows, error: problemsError } =
+      await readAllQueryPages((offset, limit) =>
+        supabase
+          .from('problem_set_problems')
+          .select(
+            `
+        id,
         problem_id,
         added_at,
         problems(
@@ -224,12 +237,18 @@ export async function getProblemSetWithFullData(
           problem_tag(tags:tag_id(id, name))
         )
       `
-      )
-      .eq('problem_set_id', problemSetId);
+          )
+          .eq('problem_set_id', problemSetId)
+          .order('added_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + limit - 1)
+      );
 
     if (problemsError) {
-      console.error('Error loading problem set problems:', problemsError);
-      problems = [];
+      if (isRetryableAuthError(problemsError)) {
+        throw toAuthUnavailableError(problemsError);
+      }
+      throw new Error('Failed to load problem set members');
     } else {
       problems = transformProblemSetProblems(junctionRows || []);
     }

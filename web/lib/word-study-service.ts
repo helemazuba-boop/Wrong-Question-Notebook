@@ -3,12 +3,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
 import { fingerprintDeviceControlRequest } from './device-control-v3-idempotency';
 import { logger } from './logger';
+import { mapWithConcurrency } from './map-with-concurrency';
 import {
   ensureWordPackForDeck,
   loadVisibleWordPackDecks,
   loadVisibleWordPackDecksByIds,
 } from './word-packs';
 import { wakeWordProgressProjection } from './word-progress-wake';
+import type { WordStudyLanguage } from './word-language';
 import { getLocalMidnightAfterDays } from './timezone-utils';
 import {
   capDueNowCandidates,
@@ -36,6 +38,7 @@ import {
 const CANDIDATE_PAGE_SIZE = 500;
 const MAX_SESSION_CANDIDATES = 500;
 const WORD_MISTAKE_LINK_PAGE_SIZE = 1000;
+const PACK_PREPARATION_CONCURRENCY = 2;
 
 // The word-study day boundary is fixed server-side so the review queue and the
 // daily new-word budget do not depend on the device clock.
@@ -331,7 +334,8 @@ export async function createWordStudySession(
   supabase: SupabaseClient<Database>,
   userId: string,
   deviceId: string | null,
-  input: CreateWordStudySessionRequest
+  input: CreateWordStudySessionRequest,
+  language: WordStudyLanguage | 'both' = 'en'
 ): Promise<WordStudySessionData> {
   const startedAt = Date.now();
   const requestFingerprint = fingerprintDeviceControlRequest(input);
@@ -380,9 +384,10 @@ export async function createWordStudySession(
     ? await loadVisibleWordPackDecksByIds(
         supabase,
         userId,
-        input.scope.deck_ids
+        input.scope.deck_ids,
+        language
       )
-    : await loadVisibleWordPackDecks(supabase, userId);
+    : await loadVisibleWordPackDecks(supabase, userId, language);
   const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
   const selectedDecks = input.scope.deck_ids.length
     ? input.scope.deck_ids.map(deckId => visibleById.get(deckId))
@@ -414,21 +419,19 @@ export async function createWordStudySession(
   const outputLimit = input.optional_count ?? MAX_SESSION_CANDIDATES;
   const nowMs = Date.now();
 
-  const snapshot: Array<{
-    deck_id: string;
-    content_revision: number;
-    pack_revision: number;
-    sha256: string;
-  }> = [];
-  for (const deck of decks) {
-    const pack = await ensureWordPackForDeck(supabase, deck);
-    snapshot.push({
-      deck_id: deck.id,
-      content_revision: Number(deck.revision),
-      pack_revision: Number(pack.revision),
-      sha256: pack.sha256,
-    });
-  }
+  const snapshot = await mapWithConcurrency(
+    decks,
+    PACK_PREPARATION_CONCURRENCY,
+    async deck => {
+      const pack = await ensureWordPackForDeck(supabase, deck);
+      return {
+        deck_id: deck.id,
+        content_revision: Number(deck.revision),
+        pack_revision: Number(pack.revision),
+        sha256: pack.sha256,
+      };
+    }
+  );
   const packsReadyAt = Date.now();
 
   const { data: progressChange, error: progressChangeError } = await supabase
@@ -560,7 +563,8 @@ export async function loadWordStudyCandidatePage(
   userId: string,
   deviceId: string | null,
   sessionId: string,
-  input: WordCandidatePageRequest
+  input: WordCandidatePageRequest,
+  language?: WordStudyLanguage
 ): Promise<WordCandidatePageData> {
   const cursor = Number(input.cursor);
   if (!Number.isSafeInteger(cursor) || cursor < 0) {
@@ -624,6 +628,10 @@ export async function loadWordStudyCandidatePage(
       deck_id: item.deck_id,
       ordinal: Number(item.ordinal),
     }));
+  if (language) {
+    const deckIds = [...new Set<string>(items.map(item => item.deck_id))];
+    await assertDeviceVocabularyScope(supabase, userId, deckIds, language);
+  }
   if (
     items.some(
       (item: { ordinal: number }, index: number) =>
@@ -652,6 +660,27 @@ export async function loadWordStudyCandidatePage(
     items,
     has_more: nextCursor < candidateCount,
   });
+}
+
+export async function assertDeviceVocabularyScope(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  deckIds: string[],
+  language: WordStudyLanguage
+) {
+  const visible = await loadVisibleWordPackDecksByIds(
+    supabase,
+    userId,
+    deckIds,
+    language
+  );
+  if (visible.length !== deckIds.length) {
+    throw new WordStudyServiceError(
+      'WORD_SCOPE_NOT_VISIBLE',
+      'Word study scope is outside this device vocabulary',
+      404
+    );
+  }
 }
 
 export function isWordStudySessionSnapshotReadable(

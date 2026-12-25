@@ -1,15 +1,29 @@
-# Wrong Question Notebook
+<h1 align="center">Wrong Question Notebook</h1>
 
 <p align="center">
-  <img src="./web/public/W_logo.svg" width="88" alt="WQN Logo" />
+  <img src="./assets/readme/hero.webp" alt="Wrong Question Notebook" width="100%">
 </p>
 
 <p align="center">
-  <strong>一个围绕错题、复习与长期学习证据构建的开源学习系统。</strong>
+  <a href="https://github.com/helemazuba-boop/Wrong-Question-Notebook/stargazers"><img src="https://img.shields.io/github/stars/helemazuba-boop/Wrong-Question-Notebook?style=flat&amp;logo=github" alt="GitHub Stars"></a>
+  <a href="https://github.com/helemazuba-boop/Wrong-Question-Notebook"><img src="https://img.shields.io/github/license/helemazuba-boop/Wrong-Question-Notebook?style=flat&amp;color=007ec6" alt="License"></a>
 </p>
 
 <p align="center">
-  Web · MCP · AI · 学习数据 · 专用终端
+  <img src="./assets/readme/badges/next.svg" alt="Next.js 16">
+  <img src="./assets/readme/badges/react.svg" alt="React 19">
+  <img src="./assets/readme/badges/node.svg" alt="Node.js 24+">
+  <img src="./assets/readme/badges/supabase.svg" alt="Backend Supabase">
+  <img src="./assets/readme/badges/bun.svg" alt="Runtime Bun">
+  <img src="./assets/readme/badges/mcp.svg" alt="MCP v2">
+</p>
+
+<p align="center">
+  <strong>一套面向学生实际学习场景设计的开源学习辅助系统。</strong>
+</p>
+
+<p align="center">
+  <a href="https://wqn.helema.cn">WQN Web</a> · <a href="https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware">WQN NOTE 4</a> · <a href="https://github.com/helemazuba-boop/WQN-Knowledge-Registry">Knowledge Registry</a>
 </p>
 
 <p align="center">
@@ -18,1037 +32,428 @@
 
 ---
 
-## WQN 是什么？
+## 介绍 WQN
 
-Wrong Question Notebook，简称 **WQN**。
+Wrong Question Notebook（简称 WQN）是一套由高中生参与设计、开发，并在实际学习过程中不断验证与改进的开源学习辅助系统。我们希望通过数字化的方式，改善学生在错题整理、知识复习、学习规划等方面的体验，为学生提供适合不同学习场景的辅助工具。
 
-WQN 最初是一个用于整理和复习错题的 Web 应用，如今正在逐渐发展为一套完整的学习系统。
+WQN 由基于 Node.js、React、Next.js 和 Supabase 构建的云端服务，以及多个不同形式的客户端组成。
 
-一道错题不只是需要保存的题目。
+- **WQN Web**：完整的网页端学习与管理界面。
+- **WQN App**：基于 Android 的移动端应用。
+- **WQN MCP**：面向第三方 AI 客户端的学习服务接口。
+- **WQN Skills**：为具备终端执行能力的 Agent 提供另一种接入 WQN 的方式。
+- **WQN NOTE 4**：目前基于 Zectrix Note 4 开发的 ESP32 墨水屏专用学习终端。
 
-一次错误、一次订正、一次重新作答、一次延迟复习，都会留下关于学习状态的信息。
+不同客户端针对不同的学习环境与交互需求设计，并共享由 WQN Cloud 管理的学习内容、学习状态与历史记录。
 
-WQN 将这些信息视为：
+本仓库主要介绍 WQN Cloud、Web 应用及相关云端服务。有关专用学习终端的详细介绍，请参阅 [WQN NOTE 4 固件仓库](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware)。
 
-> **学习证据。**
+## WQN 的错题思想
 
-这些证据可以帮助回答：
+在实际学习中，我们发现使用传统纸质错题本不仅难以组织，还需要耗费大量精力。我们希望从易于组织、融入现有学习方式出发，设计一款适用于不同学习场景的数字错题本。
 
-* 我为什么会错？
-* 这道题真正需要哪些知识？
-* 我缺少的是知识，还是解题方法？
-* 某类错误是否正在反复出现？
-* 什么时候应该再次复习？
-* 多次复习之后，学习状态发生了什么变化？
+我们认为，错题是指导个性化学习的重要证据，它反映了学生在实际学习中暴露出的薄弱之处。
 
-WQN 围绕一条长期学习链路构建：
+因此，WQN 想做的并不是单单将错题记录下来，而是深入分析其归属的知识点与解题方法，研究学生的掌握情况，并将有针对性的复习融入日常学习中。
 
-```text
-记录
- ↓
-理解
- ↓
-复习
- ↓
-反馈
- ↓
-积累
-```
+一道题目的错误可能来自对知识的遗忘、对解题方法的不熟悉，也可能来自审题、计算等方面的问题。即使是同一道题目，不同学生的错误原因也可能完全不同。
 
-而 WQN 并不绑定于某一种交互方式。
+随着学习的进行，这些错误也并非始终存在。曾经无法独立完成的题目，可能在订正与数次复习后得到掌握。
 
-目前，WQN 拥有三种主要入口：
+我们希望 WQN 能够记录这一变化过程，并利用这些信息辅助学生安排之后的学习。
 
-```text
-                         WQN
-                          │
-                   ┌──────┴──────┐
-                   │  WQN Cloud  │
-                   │             │
-                   │ API · Data  │
-                   │ AI · Sync   │
-                   │ Insights    │
-                   └──────┬──────┘
-                          │
-          ┌───────────────┼───────────────┐
-          │               │               │
-          ▼               ▼               ▼
-
-       WQN Web          WQN MCP        WQN Note4
-
-       图形界面          AI Agent        专用学习终端
-       管理与复习        38 个工具         墨水屏
-       Discovery        自然语言交互      离线学习
-       Insights         外部客户端        Audio / Cache
-```
-
-Web、MCP 与 Note4 面向不同场景，但连接的是同一套 WQN 数据、学习状态与复习历史。
+WQN 的大部分功能都是围绕这一目标设计。
 
 ---
 
-# WQN Web
+## WQN Cloud
 
-WQN Web 是 WQN 完整的图形化学习与管理界面。
+### 1. 错题系统
 
-它适合浏览、整理和编辑大量学习内容，也是观察长期学习状态的主要入口。
+错题系统是 WQN 的核心。它涵盖题目的收集、组织、分析、复习，以及基于历史学习记录的学情分析。
 
-目前包括：
+#### 1.1 我们如何定义一道题目
 
-* 错题与 Notebook 管理
-* 兼容高考的题目模型
-* 用户自由标签
-* Problem Set
-* Smart Set
-* 结构化 Review Session
-* AI 题目识别
-* Statistics
-* Insights
-* Word Study
-* Todo
-* Discovery
-* 用户与权限
-* 设备管理
-* 学习历史
+为了适应中国高中阶段的学习场景，WQN 针对高考及日常练习中常见的题目结构设计了 GaoKao Shell Model。
 
-对于需要大量浏览、编辑、筛选和可视化的任务，Web 仍然是最完整的操作环境。
+在 WQN 中，一道完整的题目可以包含公共题干、材料、图片，以及 1 至数个具有独立题型的小问。
 
-但 Web 并不是 WQN 唯一的界面。
+每个小问可以拥有自己的题干、选项、答案与答案配置。一道题目因此可以同时包含选择题、填空题和解答题，而无需为了适应软件的数据结构，将原本完整的题目拆分为多个相互独立的学习对象。
 
----
+题目还可以包含参考答案、解析、学生自己的解题思路及相关图片。
 
-# WQN MCP
+WQN 对题目中的数学公式、上下标、富文本和图片提供支持，以尽可能保留原始学习材料中的信息。
 
-WQN 提供完整的 **Model Context Protocol（MCP）** 服务。
+#### 1.2 题目的收集
 
-当前 WQN MCP 包含 **38 个工具**，已经覆盖 Web 中绝大多数核心操作。
+为了减少整理错题所需的时间，WQN 提供多种题目录入方式。
 
-这使 WQN 可以直接接入支持 MCP 的 AI 客户端，例如：
+- **手动录入**：使用 Web 端的题目编辑器创建与编辑题目。
+- **AI 图像识别**：从试卷、练习册等图片中提取题干、选项、答案及相关内容。
+- **跨设备上传**：通过 Web 端生成的二维码，使用手机拍摄并上传题目。
+- **结构化导入**：将符合 WQN 题目规范的数据直接导入，无需再次调用 AI 识别。
+- **MCP 录入**：在第三方 AI 客户端中完成题目整理，并保存至 WQN。
 
-* Claude Desktop
-* ChatGPT
-* Qwen
-* Kimi Work
-* 以及其他兼容 MCP 的 Agent 与客户端
+用户可以在之后补充题目图片、答案及解析，也可以审核 AI 提出的内容修改建议。
 
-```text
-Claude Desktop ─┐
-ChatGPT ─────────┤
-Qwen ────────────┼── MCP ──► WQN Cloud
-Kimi Work ───────┤
-Other Agents ────┘
-```
+#### 1.3 题目的组织
 
-通过 MCP，AI Agent 不只是能够“查询 WQN”。
+用户可以按照学科、错题本和自由标签组织自己的题目，并通过搜索及多条件筛选查找学习内容。
 
-它可以真正操作 WQN。
+WQN 提供两种题集：
 
-例如：
+| 题集类型 | 说明 |
+| --- | --- |
+| Problem Set | 由用户主动选择题目组成的普通题集。 |
+| Smart Set | 根据用户设置的筛选条件，动态确定其中包含的题目。 |
 
-```text
-“把这道题保存到数学 Notebook。”
+普通题集适合整理某一次考试、某一专题或一组指定的练习题；智能题集则适合持续组织具有共同特征的题目。
 
-“找出我最近做错的函数题。”
+WQN 还支持题集分享与发现（Discovery）。用户可以浏览公开题集、访问创作者主页，并将其他用户分享的题目或题集复制到自己的学习空间中。
 
-“给这些题加上合适的标签。”
+对于仍然习惯在纸上完成练习的学生，WQN 支持将题目排版为独立练习卷进行打印。我们希望数字化的题目管理能够与传统的纸笔学习相结合，而不是取代它。
 
-“把这几道题整理成一个 Problem Set。”
+#### 1.4 知识体系与题目标注
 
-“看看我最近有哪些题需要复习。”
+用户自由设置的标签能够帮助整理题目，但这些标签并不一定能够准确、统一地描述一道题目所涉及的学科知识及解题方法。
 
-“分析一下最近重复出现的错误。”
+因此，WQN 引入了 Canonical Marks，建立独立于用户自由标签的标准化题目标注体系。
 
-“帮我把今天的学习内容整理进 WQN。”
-```
+| Mark | 含义 |
+| --- | --- |
+| Target | 题目要求完成的目标。 |
+| Required Knowledge | 完成题目所需要掌握的知识。 |
+| Required Skill | 完成题目所需要的解题方法与技能。 |
 
-Agent 可以根据任务连续调用多个 WQN 工具，读取已有数据、创建内容、修改内容并继续完成后续工作。
+例如，一道涉及函数与参数范围的数学题，可能包含以下信息：
 
-MCP 覆盖的能力包括题目、Notebook、标签、Problem Set、学习记录以及其他 WQN 核心数据与操作。
+**Target**
 
-这意味着：
+求参数的取值范围。
 
-> **WQN 的能力不再与 WQN 自己的 UI 绑定。**
+**Required Knowledge**
 
-用户可以更换模型、更换 Agent、更换客户端，而不需要迁移自己的 WQN 数据。
+函数、单调性、不等式。
 
-```text
-        Interaction Layer
+**Required Skill**
 
- WQN Web
- Claude Desktop
- ChatGPT
- Qwen
- Kimi Work
- Other Agents
-       │
-       ▼
-   API / MCP
-       │
-       ▼
-    WQN Cloud
-       │
-       ▼
- Learning Data
-```
+参变分离、分类讨论、最值分析。
 
-**使用 WQN，但留在你熟悉的环境里。**
+**User Labels**
 
----
+没有想到参变分离、分类讨论遗漏、计算错误。
 
-# WQN Note4
+前三类信息描述题目本身的要求，而用户标签可以保留学生对题目的个人理解与实际学习情况。
 
-[WQN Note4](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) 是 WQN 的专用墨水屏学习终端。
+WQN 不希望使用统一的知识体系取代学生自己的表达。两类信息具有不同的价值，并应当同时保留。
 
-它基于 ESP32 与 4.2 英寸电子墨水屏，将部分 WQN 学习流程带到一个更加专注、低干扰，并且不依赖浏览器的环境中。
+WQN 使用独立的 [WQN Knowledge Registry](https://github.com/helemazuba-boop/WQN-Knowledge-Registry) 仓库维护标准知识体系、解题技能、题型及相关参考资料。
 
-当前终端能力包括：
+WQN 的题目标注系统提供两种实现方案：
 
-* 错题复习
-* Word Study
-* Todo
-* 本地缓存
-* 离线学习
-* 设备同步
-* 音频
-* Voice AI
+- **RAG 标注引擎**：通过检索增强生成（Retrieval-Augmented Generation），从知识库中检索与题目相关的知识及解题技能，辅助模型完成标注。
+- **Agent 标注引擎**：基于 OpenCode Harness，Agent 在独立的任务会话中访问指定版本的知识库，自主分析题目并为标注结果提供相应依据。
 
-```text
-WQN Cloud
-    │
-    │ Device API
-    ▼
-WQN Note4
-    │
-    ├── E-paper
-    ├── Audio
-    ├── Cache
-    └── Offline Study
-```
+标注任务具有独立的执行状态、结果验证及失败恢复机制。用户可以查看标注结果，并在需要时重新发起标注。
 
-WQN Note4 并不尝试在 ESP32 上复制整个 WQN Web。
+#### 1.5 学习记录与错误分析
 
-账号、权限、长期学习数据、复杂 AI 调用和数据处理仍由服务器承担。
+WQN 将题目本身（Problem）与学生的实际作答（Attempt）分别记录。
 
-终端负责更适合本地完成的部分：
+Problem 描述的是一道题目及其要求，Attempt 描述的是学生在某一次学习中实际发生的情况。
 
-* 校内学习
-* 题目与学习内容显示
-* 按键交互
-* 音频
-* 本地缓存
-* 离线体验
-* 专注复习
+在复习过程中，WQN 可以记录学生的作答、正误情况、自我评价、错误反思以及历史复习行为。
 
-**使用 WQN，但就在老师眼皮底下。**
+我们尤其关注学生的真实反馈。AI 可以参与题目的分析及错误原因的归纳，但题目需要某一项知识，并不意味着学生一定缺乏这项知识。同样，一次正确作答也不能完全说明学生已经掌握了题目所涉及的全部知识和解题方法。WQN 通过对多次学习产生的记录，逐渐积累更有价值的学习证据，而不是仅凭一次作答或 AI 的判断对学生的掌握情况作出结论。
+
+#### 1.6 复习系统
+
+WQN 提供结构化的复习会话（Review Session），用户可以从错题本或题集中选择题目进行复习。
+
+复习过程中支持答案输入、部分题型自动判分、参考答案及解析查看、自我评价、复习计时与学习记录保存。
+
+WQN 引入了 FSRS（Free Spaced Repetition Scheduler）算法，根据学生实际提供的复习反馈安排后续复习。
+
+学生可以在 Web 端完成复习，也可以通过 WQN NOTE 4 或第三方 AI 客户端进行受支持的学习操作。不同客户端产生的复习记录最终汇入同一套云端学习系统。
+
+WQN 尊重学生对自身学习情况的判断。AI 不能代替学生提交未经实际学习产生的复习结果。
+
+#### 1.7 学情统计与分析
+
+WQN 提供 Statistics 与 Insights 两类学情观察功能。
+
+Statistics 主要用于展示学生的实际学习活动，包括题目状态、复习记录、学习进度、历史活动及不同学科的学习情况。
+
+Insights 则尝试在这些记录的基础上进一步分析学生的学习情况，包括错误原因分类、相似错误聚类、薄弱主题识别，以及阶段性学情报告。
+
+用户还可以根据学情分析结果开展针对性的复习。
+
+我们正在持续完善题目标注、实际作答记录与学情分析之间的联系，希望这些信息最终能够更好地服务于个性化学习。
+
+### 2. 笔记系统
+
+WQN 提供独立的笔记管理与阅读系统，用于记录知识总结、课堂笔记、解题方法及其他学习内容。
+
+用户可以创建笔记本、编辑和搜索笔记，并为笔记添加图片。经过授权的第三方 AI 客户端及 WQN NOTE 4 上的语音助手也可以帮助用户创建笔记。
+
+笔记可以进入独立的阅读会话，WQN 根据历史阅读情况提供复习推荐，并支持将笔记及其图片同步至 NOTE 4，在离线环境下完成阅读与复习。
+
+### 3. 单词系统
+
+WQN 提供词库管理、单词导入、学习记录及基于 FSRS 的单词复习功能。
+
+用户可以使用已有词库，也可以创建自己的词库，并通过 Web 或经过授权的 AI 客户端补充单词。
+
+单词系统提供智能复习、新词学习、随机复习及遗忘单词复习等学习方式。用户可以根据自己的学习安排选择不同的学习模式。
+
+WQN Web、MCP 与 NOTE 4 共享单词学习记录与调度状态。NOTE 4 支持在离线环境下学习单词，并在重新联网后将实际学习结果同步至云端。
+
+### 4. Todo 系统
+
+Todo 用于安排日常学习任务。
+
+用户可以通过 Web、MCP 或 NOTE 4 上的 AI 助手创建待办事项，设置截止日期与提醒，并在不同客户端中查看和更新任务状态。
+
+WQN 支持浏览器推送提醒。设备语音助手还可以理解今天、明天、后天等相对日期，并根据用户设置的时区安排任务。
 
 ---
 
-# 一个系统，三种入口
+## WQN MCP & Skills
 
-Web、MCP 与 Note4 并不是三个独立产品。
+WQN 通过 Model Context Protocol（MCP）向第三方 AI 客户端开放云端学习服务，使用户能够在自己熟悉的 AI 交互环境中使用 WQN，而无需改变原有的学习习惯。
 
-它们是同一个 WQN 的三种交互方式。
+### WQN MCP
 
-```text
-                       WQN Cloud
-                           │
-             ┌─────────────┼─────────────┐
-             │             │             │
-             ▼             ▼             ▼
-            Web           MCP          Note4
-             │             │             │
-             ▼             ▼             ▼
-         人机界面       AI Agent       专用硬件
-```
+WQN MCP v2 目前提供 43 个工具，覆盖错题、笔记、单词、Todo、学习会话及操作管理等功能。
 
-**Web** 适合：
+以下列出部分具有代表性的 MCP 工具。
 
-> 浏览、编辑、管理和观察。
+| 工具 | 功能 |
+| --- | --- |
+| **错题系统** |  |
+| `get_problem_creation_spec` | 获取题目创建规范 |
+| `create_problem` | 创建结构化题目 |
+| `create_problem_from_images` | 根据已上传的图片创建题目 |
+| `search_user_problems` | 搜索用户题目 |
+| `get_problem_detail` | 获取完整题目内容 |
+| `submit_problem_update` | 提交题目修改提案 |
+| `list_problem_sets` | 获取题集列表 |
+| `list_review_due_problems` | 获取待复习题目 |
+| `record_problem_review` | 记录实际复习结果 |
+| **笔记系统** |  |
+| `list_authorized_notebooks` | 获取已授权的笔记本 |
+| `create_notebook_note` | 创建笔记 |
+| `start_note_reading_session` | 创建笔记阅读会话 |
+| `record_note_reading_observation` | 记录笔记阅读结果 |
+| **单词系统** |  |
+| `create_word_deck` | 创建词库 |
+| `add_word_entry` | 添加单词 |
+| `list_word_progress` | 获取单词学习进度 |
+| `start_word_study_session` | 创建单词学习会话 |
+| `record_word_study_observation` | 记录单词学习结果 |
+| **Todo 系统** |  |
+| `list_todos` | 获取待办事项 |
+| `create_todo` | 创建待办事项 |
+| `update_todo_status` | 更新待办状态 |
+| **学习与工作流** |  |
+| `get_learning_overview` | 获取学习概况 |
+| `search_learning_content` | 跨学习资源搜索 |
+| `get_workflow_guide` | 获取 WQN 工作流指南 |
+| **操作管理** |  |
+| `get_operation_status` | 查询操作执行状态 |
+| `resume_operation` | 恢复符合条件的未完成操作 |
 
-**MCP** 适合：
+完整工具定义、参数规范、权限限制及工作流设计请参阅：
 
-> 让 AI Agent 直接理解并操作学习数据。
+- [WQN MCP v2](./docs/MCP_V2.md)
+- [MCP Tool Contracts](./web/lib/mcp/v2-contracts.ts)
 
-**WQN Note4** 适合：
+### MCP 的设计
 
-> 在低干扰环境中完成学习与复习。
+WQN MCP 不仅提供学习数据的访问接口，也对 AI 的学习工作流及操作行为作出约束。
 
-三者最终汇入同一份学习历史。
+- **渐进式信息披露**：在 NOTE 4 设备上，AI 根据当前任务获取工作流指南、题目规范及所需的学习内容。
+- **用户审核**：对已有学习内容的修改以提案形式保存，经用户审核后生效。
+- **资源授权**：用户自主决定 AI 对笔记本、词库等学习资源的访问权限。
+- **持久化操作**：通过操作回执、幂等机制及失败恢复保证学习数据的一致性。
 
-一条通过 MCP 创建的题目，可以随后在 Web 中继续整理，并进入 Note4 的复习流程。
+### WQN Skills
 
-一次在 Note4 上完成的复习，也可以同步回 WQN Cloud，成为之后 Statistics、Insights 与学习调度的一部分。
+对于不具备原生 MCP 支持，但具备终端执行能力的 AI 客户端，WQN 提供 WQN Terminal Skill。
 
-客户端可以变化。
+该 Skill 通过 Python CLI 访问 WQN MCP 服务，并使用 OAuth Device Authorization 完成用户授权，与原生 MCP 接入共享相同的工具规范及权限体系。
 
-模型可以变化。
+详情请参阅 [WQN Terminal Skill](./docs/OAUTH_DEVICE_SKILL.md)。
 
-设备可以变化。
+### 接入 WQN
 
-**学习数据保持连续。**
+**MCP Endpoint**
 
----
+`https://wqn.helema.cn/api/mcp`
 
+**Authentication**
 
+OAuth 2.1 / Personal Access Token（PAT）
 
-# 从题目管理到学习证据
-
-保存题目只是 WQN 学习链路的起点。
-
-如果一道题最终只留下：
-
-```text
-题目
-答案
-标签
-```
-
-那么真正有价值的大量信息仍然会丢失。
-
-WQN 更关心：
-
-```text
-题目
-+
-作答
-+
-错误
-+
-订正
-+
-复习
-+
-用户反馈
-+
-长期变化
-```
-
-这些数据共同描述的是学习过程。
-
-例如，同样一道题做错：
-
-```text
-情况 A
-知识点完全不会
-
-情况 B
-知道知识点
-但没有意识到应该在这里使用
-
-情况 C
-方法完全正确
-但计算错误
-
-情况 D
-第一次不会
-第二次已经能够独立完成
-```
-
-它们显然不是同一种学习状态。
-
-因此 WQN 正在逐渐把 **Problem** 与 **Attempt** 分开看待：
-
-> Problem 描述“这是一道什么题”。
-
-> Attempt 描述“这一次我是怎么做的”。
-
-长期复习的价值，来自后者的不断积累。
+用户可以在 [WQN Web](https://wqn.helema.cn) 中管理 MCP 接入、资源权限、访问凭据及待审核操作。
 
 ---
 
-# Marks：描述一道题真正需要什么
+## ESP32 云端服务
 
-一道题通常不会只对应一个知识点。
+WQN Cloud 为基于 ESP32 的专用学习终端提供设备管理、学习数据同步及 AI 服务，目前主要服务于 WQN NOTE 4。
 
-例如一道函数最值问题，可能同时涉及：
+考虑到 ESP32 的硬件资源限制，WQN 将复杂的学习调度、数据处理及 AI 推理交由云端完成，设备端主要负责学习内容展示、人机交互及离线学习。
 
-```text
-Target
-求参数范围
+设备业务接口基于 Next.js 实现，实时语音通信则由基于 Bun 的独立 WebSocket 服务实现。
 
-Required Knowledge
-函数
-单调性
-不等式
+### 设备管理与数据同步
 
-Required Skill
-参变分离
-分类讨论
-最值分析
+WQN 为设备提供版本化的数据接口及数据契约，包括：
 
-User Labels
-我没想到参变分离
-计算错误
-二次函数
-```
+| 服务 | 主要职责 |
+| --- | --- |
+| Device Control | 设备配对、身份认证、配置管理及同步控制 |
+| Problem Study | 错题内容分发、复习及学习记录同步 |
+| Note Study | 笔记内容分发、阅读会话及记录同步 |
+| Word Study | 单词内容分发、学习调度及记录同步 |
+| Todo | 待办事项及状态同步 |
+| Image Processing | 面向墨水屏的图片转换与资源分发 |
 
-WQN 当前正在围绕几个不同层次建立更加稳定的 Mark 结构。
+云端负责维护统一的学习状态，并根据设备的学习需求生成相应的数据包。设备可以在离线环境下使用已同步的学习内容，并在网络恢复后将实际学习记录同步至云端。
 
-## Target
+相关数据契约请参阅 [Device & Study Contracts](./web/contracts/)。
 
-描述题目最终要求完成什么。
+### AI 服务
 
-## Required Knowledge
+WQN Cloud 为专用学习终端提供三种不同的 AI 交互模式。
 
-描述完成题目需要掌握哪些知识。
+#### Flash
 
-## Required Skill
+Flash 定位于实时交互，目前主要针对 StepFun 实时语音模型进行适配。
 
-描述完成题目需要哪些方法、策略和解题能力。
+云端通过 WebSocket 实现设备与实时语音模型之间的双向音频传输，并负责模型事件处理、交互状态管理、学习上下文注入及工具调用。
 
-## User Labels
+#### STD
 
-用户自己的自由标签。
+STD 定位于日常学习辅助，推荐接入具有推理能力的语言模型。
 
-机器可以帮助建立结构，但用户自己的判断不会因此被取代。
+云端负责语音识别、模型调用、Reasoning 与回答的流式传输及工具执行，并支持通过渐进式信息披露机制，引导模型根据任务需求获取相关工具及学习上下文。
 
-例如：
+在 NOTE 4 上，STD 支持语音识别结果确认、AI 主动提问及操作确认。
 
-```text
-我没想到参变分离
-辅助线没想到
-审题错误
-计算又错了
-老师讲过
-```
+#### Agent
 
-这类信息未必适合作为标准知识点，却可能是最真实、最有价值的学习反馈。
+Agent 定位于长程任务，通过云端 Agent Gateway 接入远程 OpenCode Harness。
 
-因此 WQN 会同时保留：
+云端负责设备与 OpenCode 之间的协议转换，提供工作区与会话访问、历史记录、流式响应、工具调用信息、Agent 主动提问、权限交互及任务中断等能力。
 
-> **机器可计算的结构**
+模型、Provider、MCP、Skills 等配置由远程 OpenCode 环境管理，设备端无需运行完整的 Agent Harness。
 
-和
+详情请参阅 [Agent Gateway Protocol](./web/contracts/agent-gateway-v0/README.md)。
 
-> **用户自己的语言。**
+关于三种 AI 模式的使用方式，请参阅 [WQN NOTE 4 固件仓库](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware)。
+
+### 设备 AI 工具
+
+WQN 为设备 AI 提供独立的学习工具接口，用于访问错题、笔记及 Todo 等学习资源。
+
+设备 AI 工具接口与面向第三方客户端的 MCP 服务具有不同的工具范围及交互机制，但共享 WQN Cloud 的学习数据、资源权限及操作一致性机制。
+
+详情请参阅 [ESP32 Voice](./docs/ESP32_VOICE.md)。
+
+---
+---
+
+## WQN NOTE 4
+
+中国高中阶段的学生通常难以在校内使用手机、平板电脑等通用电子设备。这使许多数字化学习工具只能在校外使用，难以融入学生日常的校内学习。
+
+WQN NOTE 4 是我们针对这一问题设计的专用学习终端。
+
+目前，WQN NOTE 4 基于 ESP32-S3 与电子墨水屏开发，提供学习任务展示、计时、单词复习、笔记与错题复习、Todo 以及 Flash、STD、Agent 三种 AI 交互方式。
+
+我们希望它能够在尽可能减少对正常学习秩序干扰的前提下，将 WQN 的部分学习能力带入校内场景。设备的实际使用应当遵守所在学校的管理规定。
+
+**WQN NOTE 4 没有，也不会提供娱乐功能。**
+
+关于终端的详细功能、硬件设计、固件实现及使用方式，请参阅：
+
+[WQN NOTE 4 — Firmware Repository](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware)
 
 ---
 
-# Attempt Evidence
+## 技术架构
 
-题目结构告诉 WQN：
+WQN 将学习数据、业务服务与客户端交互进行分离。
 
-> 这道题需要什么。
+WQN Cloud 负责学习内容、用户权限、复习调度、学情分析、AI 服务以及跨设备的数据一致性。Web、App、MCP 客户端和专用学习终端则根据各自的使用场景提供不同的交互方式。
 
-实际作答则告诉 WQN：
+### 技术栈
 
-> 这一次发生了什么。
+| 模块 | 技术 |
+| --- | --- |
+| Runtime | Node.js 24、Bun |
+| Web Framework | Next.js 16 |
+| Language | TypeScript |
+| UI | React、Tailwind CSS、shadcn/ui |
+| Rich Text | TipTap |
+| Mathematics | KaTeX |
+| Database | PostgreSQL |
+| Backend | Supabase |
+| Authentication | Supabase Auth、OAuth |
+| Object Storage | Supabase Storage |
+| Data Validation | Zod |
+| AI Integration | MCP、OpenCode、多 Provider AI 服务 |
+| Learning Scheduling | FSRS |
+| Testing | Vitest、Playwright、数据库与 Android 测试 |
+| Deployment | Docker、Docker Compose |
 
-一次 Attempt 可以留下类似这样的学习证据：
+具体依赖版本与服务配置以仓库中的源码、依赖锁文件及环境变量模板为准。
 
-```text
-知识点掌握，但未识别使用时机
+### 自托管与开发
 
-能够完成参变分离，但分类讨论遗漏
+WQN 支持自托管部署。
 
-方法正确，最终计算错误
+开发者可以使用本地 Supabase 环境进行开发，也可以根据部署需求使用独立的 Supabase 服务及 Docker 容器运行 WQN Cloud。
 
-查看提示后可以独立完成
+涉及 AI Provider、Agent Gateway、实时语音服务等功能时，需要配置相应的服务地址及访问凭据。
 
-第一次不会，第二次独立完成
-```
+在开始开发或部署之前，请阅读以下文档：
 
-当这些 Evidence 长期积累后，WQN 才有可能真正回答：
+- [CONTRIBUTING.md](./CONTRIBUTING.md) — 开发环境及贡献规范。
+- [CHANGELOG.md](./CHANGELOG.md) — 项目变更记录。
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — 系统架构。
+- [docs/](./docs/) — 专项技术文档。
+- [web/contracts/](./web/contracts/) — 设备及学习服务数据契约。
+- [deploy/](./deploy/) — 部署相关资源。
 
-* 哪些知识点长期薄弱？
-* 哪些 Skill 经常无法主动调用？
-* 哪些错误只是偶发计算问题？
-* 哪些问题经过复习正在改善？
-* 下一次最值得复习什么？
+## 项目状态
 
-这也是未来 Insights 与学习调度的基础。
+WQN 仍处于活跃开发与实际学习验证阶段。
 
----
+我们持续根据学生的使用反馈调整产品设计，并完善知识体系、Agent 标注、学情分析、复习调度及跨设备学习体验。
 
-# Review
+部分功能仍具有实验性质，不同发布版本及验证分支所包含的功能可能存在差异。具体实现应以对应版本的源码、正式数据契约及变更记录为准。
 
-题目可以进入结构化 Review Session。
+## 相关仓库
 
-复习过程可以记录：
+| Repository | 说明 |
+| --- | --- |
+| [Wrong-Question-Notebook](https://github.com/helemazuba-boop/Wrong-Question-Notebook) | WQN Cloud、Web、App、MCP、Skills 及设备云端服务。 |
+| [wqn-zectrix-note4-firmware](https://github.com/helemazuba-boop/wqn-zectrix-note4-firmware) | WQN NOTE 4 固件。 |
+| [WQN-Knowledge-Registry](https://github.com/helemazuba-boop/WQN-Knowledge-Registry) | WQN 标准学科知识、解题技能及题型知识体系。 |
 
-* 当前题目
-* 用户作答
-* 正误结果
-* 自我评价
-* 答案与解析查看
-* Session 状态
-* 历史复习行为
-* 设备侧复习进度
+## 上游项目与致谢
 
-复习并不是简单地：
+WQN 起源于 [mrmagic2020/Wrong-Question-Notebook](https://github.com/mrmagic2020/Wrong-Question-Notebook)。
 
-> “把旧题再做一遍。”
+原项目建立了 WQN 最早的 Web 应用、错题管理、题集与复习系统。当前项目在此基础上，进一步针对高中阶段的实际学习需求扩展了题目模型、知识体系、学习调度、AI 接入及专用学习终端等能力。
 
-它更重要的作用是不断产生新的学习证据。
+感谢原项目及所有贡献者，也感谢在实际学习中参与 WQN 测试、提出意见和反馈的学生与老师。
 
-```text
-Problem
-   │
-   ▼
-Attempt
-   │
-   ▼
-Evidence
-   │
-   ▼
-Review
-   │
-   └──────────┐
-              ▼
-          New Attempt
-              │
-              ▼
-        Updated Evidence
-```
-
-学习状态因此不是一个静态标签，而是一段不断变化的历史。
-
----
-
-# Statistics & Insights
-
-WQN 已经拥有 Statistics 和 Insights 相关能力，用于观察长期学习活动。
-
-包括：
-
-* 学习活动记录
-* 连续学习情况
-* 题目状态
-* 累积进度
-* Notebook 对比
-* Review Session 数据
-* 最近活动
-* 学习趋势
-
-Statistics 更擅长回答：
-
-> **发生了什么？**
-
-Insights 则正在向另一个方向发展：
-
-> **为什么会发生？**
-
-最终，Insights 不应该只是更多图表。
-
-它应该能够结合：
-
-```text
-Problems
-Attempts
-Marks
-User Labels
-Review History
-```
-
-帮助用户理解自己的学习状态。
-
----
-
-# AI
-
-AI 在 WQN 中承担的是辅助角色。
-
-当前 AI 可以参与：
-
-* 图片题目识别
-* 结构化内容提取
-* 学习内容处理
-* Voice AI
-* Agent / MCP 工作流
-* 未来的 Mark 辅助标注与 Insights
-
-WQN 不把 AI 输出视为不可修改的事实。
-
-对于学习系统而言：
-
-> **用户反馈往往比机器判断更加重要。**
-
-机器适合：
-
-* 降低录入成本
-* 提供候选结构
-* 处理大量重复工作
-* 从历史数据中寻找模式
-
-而最终学习数据仍然应该允许用户检查、修正和覆盖。
-
----
-
-# Discovery
-
-WQN 包含公开 Problem Set 的 Discovery 系统。
-
-它支持：
-
-* Public / Unlisted 内容
-* 全文搜索
-* 分类筛选
-* 创作者页面
-* 收藏
-* 浏览
-* 点赞
-* Copy
-* 举报与内容管理
-
-Discovery 的目标不仅是：
-
-> 分享一套题。
-
-它也是 WQN 内容生态的基础。
-
-未来，不同用户整理的题目、Problem Set、学习资料与学习经验，可以在保留个人学习数据边界的前提下形成更加开放的内容网络。
-
----
-
-# Word Study
-
-WQN 还包含独立的 Word Study 学习链路。
-
-云端负责：
-
-* Word 数据
-* Deck
-* 学习状态
-* Review Progress
-* Session
-* 数据同步
-
-Web、MCP 和 Note4 可以围绕同一份 Word Study 数据提供不同的交互方式。
-
-因此 Word Study 并不是 Note4 的本地附加功能。
-
-它属于 WQN Cloud 的学习能力之一。
-
----
-
-# Device Platform
-
-WQN Cloud 包含面向物理学习设备的版本化 Device API 与正式数据契约。
-
-目前相关基础设施已经覆盖：
-
-* 设备配对
-* 临时 Display Code
-* Bootstrap
-* 同步
-* 设备身份认证
-* Credential Provisioning
-* Token Rotation
-* 请求幂等
-* Review Progress
-* Note Study
-* Word Study
-* Voice AI
-
-设备 Credential Provisioning 使用：
-
-```text
-P-256 ECDH
-    ↓
-HKDF
-    ↓
-AES-GCM
-```
-
-设备 Token 在服务器侧保存为 SHA-256 Digest，而不是直接保存明文 Token。
-
-WQN 因此可以将 Note4 这样的物理设备视为正式客户端，而不是简单连接几个 HTTP API 的 ESP32 Demo。
-
----
-
-# Voice AI
-
-支持的设备可以通过 WQN Cloud 使用 Voice AI。
-
-```text
-Device
-  │
-  │ PCM Audio
-  ▼
-WQN Cloud
-  │
-  ├── Authentication
-  ├── Audio Validation
-  ├── ASR
-  ├── AI Provider
-  ├── LLM
-  └── Streaming
-        │
-        ▼
-      Device
-```
-
-服务器负责：
-
-* 音频验证
-* ASR
-* AI Provider
-* LLM 请求
-* Streaming
-* Thinking / Reasoning Event
-* Authentication
-* Rate Limit
-* Body Size Limit
-* Provider Error Handling
-
-复杂 Provider 逻辑因此不会被塞进 ESP32。
-
-设备只需要面对稳定的 WQN 协议。
-
----
-
-# Cloud / Client 架构
-
-WQN 将长期学习数据、服务能力与客户端交互明确分层。
-
-```text
-┌────────────────────────────────────────────────────┐
-│                     WQN Cloud                      │
-│                                                    │
-│ Learning Data    Review State       AI Services   │
-│      │                │                  │         │
-│      ├──── API / MCP / Auth / Sync ──────┤         │
-│      │                │                  │         │
-│ PostgreSQL         Insights          ASR / LLM     │
-│ Supabase           Scheduling        Providers     │
-└─────────────────────────┬──────────────────────────┘
-                          │
-             ┌────────────┼────────────┐
-             │            │            │
-             ▼            ▼            ▼
-          WQN Web      AI Agents     WQN Note4
-          Browser         MCP          Device
-```
-
-服务器负责：
-
-* 用户与权限
-* 学习数据
-* Problem / Attempt
-* 复习状态
-* AI Provider
-* MCP
-* Device API
-* 数据同步
-* 数据一致性
-* Insights
-* 长期学习历史
-
-客户端负责提供适合不同环境的交互方式。
-
-WQN 因此不要求某一个客户端成为整个系统的中心。
-
-真正持续存在的是：
-
-> **学习数据本身。**
-
----
-
-# 当前能力
-
-WQN 正在快速开发中。
-
-当前已经存在的主要能力包括：
-
-### 内容
-
-* Notebook
-* GaoKao 兼容 Problem
-* Tag
-* Rich Text
-* LaTeX
-* 图片与附件
-* Problem Set
-* Smart Set
-
-### 学习
-
-* Review Session
-* Attempt
-* Statistics
-* Insights
-* Word Study
-* Todo
-
-### AI
-
-* AI Problem Extraction
-* Voice AI
-* Provider-backed AI Services
-* MCP Agent 工作流
-
-### 社区
-
-* Discovery
-* Public Problem Set
-* Creator Profile
-* 收藏
-* 点赞
-* Copy
-* 举报与管理
-
-### 客户端
-
-* WQN Web
-* WQN MCP
-* WQN Note4
-
-### 设备基础设施
-
-* Device Control v3
-* Note Study v1
-* Word Study v1
-* Pairing
-* Bootstrap
-* Sync
-* Credential Provisioning
-* Device Authentication
-* Token Rotation
-
----
-
-# 正在建设
-
-WQN 正在从：
-
-> **错题管理工具**
-
-继续向：
-
-> **学习系统**
-
-演进。
-
-目前主要方向包括：
-
-* Canonical Mark 库
-* Target
-* Required Knowledge
-* Required Skill
-* 多 Mark 题目结构
-* 保留自由 User Labels
-* Attempt Evidence
-* Evidence-driven Insights
-* FSRS 复习调度
-* 更完整的学习状态建模
-* 题目图片处理与设备下发
-* 更完善的离线能力
-* Web / MCP / Note4 之间更统一的学习状态
-
-其中部分功能仍处于设计或开发阶段。
-
-**Roadmap 不代表已经实现。**
-
-当前行为应以源码、正式 Contract 与 [`CHANGELOG.md`](./CHANGELOG.md) 为准。
-
----
-
-# 技术栈
-
-| 层            | 技术                               |
-| ------------ | -------------------------------- |
-| Runtime      | Node.js 24+                      |
-| Framework    | Next.js 16                       |
-| Language     | TypeScript                       |
-| UI           | React / Tailwind CSS / shadcn/ui |
-| Rich Text    | TipTap                           |
-| Math         | KaTeX                            |
-| Database     | PostgreSQL                       |
-| Backend      | Supabase                         |
-| Auth         | Supabase Auth                    |
-| Storage      | Supabase Storage                 |
-| Validation   | Zod                              |
-| CAPTCHA      | Cloudflare Turnstile             |
-| Charts       | Chart.js                         |
-| Tables       | TanStack Table                   |
-| Testing      | Vitest                           |
-| Code Quality | ESLint / Prettier                |
-
-WQN 的 AI、MCP 与设备服务仍在快速演进。
-
-具体依赖版本与 Provider 配置请以：
-
-* `web/package.json`
-* `web/env.example`
-* `CHANGELOG.md`
-
-为准。
-
----
-
-# 开始开发
-
-## 环境要求
-
-需要：
-
-* Node.js 24+
-* npm
-* Docker
-* Supabase CLI
-
-## Clone
-
-```bash
-git clone https://github.com/helemazuba-boop/Wrong-Question-Notebook.git
-cd Wrong-Question-Notebook/web
-```
-
-## 安装依赖
-
-```bash
-nvm use
-npm install
-```
-
-## 启动本地 Supabase
-
-```bash
-npx supabase start
-```
-
-## 配置环境变量
-
-```bash
-cp env.example .env.local
-```
-
-根据需要填写对应服务的环境变量。
-
-## 启动开发服务器
-
-```bash
-npm run dev
-```
-
-完整开发环境、数据库工作流、代码质量要求与贡献规范请阅读：
-
-[`CONTRIBUTING.md`](./CONTRIBUTING.md)
-
----
-
-# 仓库结构
-
-```text
-Wrong-Question-Notebook/
-├── web/
-│   ├── app/
-│   │   ├── [locale]/          # Web 应用页面
-│   │   └── api/               # Web / AI / Device API
-│   │
-│   ├── components/            # UI 与业务组件
-│   ├── contracts/
-│   │   ├── device-control-v3/
-│   │   ├── note-study-v1/
-│   │   └── word-study-v1/
-│   │
-│   ├── lib/                   # 核心逻辑
-│   ├── messages/              # i18n
-│   ├── public/                # 静态资源
-│   ├── server/                # 服务端组件
-│   └── supabase/              # 数据库与 Migration
-│
-├── deploy/                    # 部署资源
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-└── LICENSE
-```
-
-README 只负责介绍 WQN 作为一个系统。
-
-更具体的实现细节、协议定义与工程约束应放在对应源码、Contract 和专项文档附近。
-
----
-
-# 项目状态
-
-WQN 正处于活跃开发阶段。
-
-目前的很多设计仍然在真实学习流程中持续验证，因此：
-
-* 数据模型仍可能演进
-* MCP 工具仍可能增加或调整
-* Device API 会继续版本化
-* Mark 模型仍在建设
-* Insights 会持续变化
-* Review Scheduling 正在演进
-* 部分模块仍然具有实验性质
-
-重要实现变化请查看：
-
-[`CHANGELOG.md`](./CHANGELOG.md)
-
----
-
-# 参与开发
-
-欢迎参与：
-
-* Bug Fix
-* 性能改进
-* 文档
-* MCP
-* Device
-* 数据同步
-* 学习算法
-* 题目处理
-* UI / UX
-* 明确且可验证的新功能
-
-开始之前请阅读：
-
-[`CONTRIBUTING.md`](./CONTRIBUTING.md)
-
-对于涉及以下核心结构的较大修改：
-
-* Problem Model
-* Attempt
-* Mark
-* Insights
-* Review Scheduling
-* MCP
-* Device Protocol
-
-建议先讨论数据模型和行为边界，再进入实现。
-
----
-
-# 上游项目与致谢
-
-WQN 起源于：
-
-[`mrmagic2020/Wrong-Question-Notebook`](https://github.com/mrmagic2020/Wrong-Question-Notebook)
-
-原项目建立了 WQN 最早的 Web、Notebook、题目管理、Problem Set 与复习基础。
-
-当前项目继续在此基础上发展，并逐渐扩展到：
-
-* GaoKao 兼容题目模型
-* MCP
-* AI Agent 接入
-* Attempt 与学习证据
-* Insights
-* Word Study
-* 物理学习设备
-* Device API
-* 离线学习
-* Voice AI
-* 长期学习数据基础设施
-
-感谢原项目及所有贡献者建立的基础。
-
----
-
-# License
+## License
 
 本项目基于 **GNU General Public License v3.0** 发布。
 
-详见：
-
-[`LICENSE`](./LICENSE)
-
----
-
-<p align="center">
-  <strong>错题不是学习过程的终点。</strong><br />
-  <strong>它是下一次学习决策的证据。</strong>
-</p>
+详见 [LICENSE](./LICENSE)。

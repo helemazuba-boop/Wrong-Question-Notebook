@@ -1,27 +1,11 @@
+# BuildKit accepts proxy build arguments without ARG/ENV declarations. Keep
+# them scoped to build steps so local proxy settings do not enter the runtime.
 
-ARG HTTP_PROXY
-ARG HTTPS_PROXY
-ARG NO_PROXY
-ARG http_proxy
-ARG https_proxy
-ARG no_proxy
 # ============================================================
 # Stage 1: Dependencies
 # ============================================================
-ARG BASE_NODE_IMAGE=node:24-alpine
+ARG BASE_NODE_IMAGE=node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
 FROM ${BASE_NODE_IMAGE} AS deps
-ARG HTTP_PROXY
-ARG HTTPS_PROXY
-ARG NO_PROXY
-ARG http_proxy
-ARG https_proxy
-ARG no_proxy
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
-ENV NO_PROXY=${NO_PROXY}
-ENV http_proxy=${http_proxy}
-ENV https_proxy=${https_proxy}
-ENV no_proxy=${no_proxy}
 
 RUN apk add --no-cache libc6-compat
 
@@ -29,24 +13,12 @@ WORKDIR /app
 
 COPY package.json package-lock.json* ./
 
-RUN npm ci --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
 # ============================================================
 # Stage 2: Build
 # ============================================================
 FROM ${BASE_NODE_IMAGE} AS builder
-ARG HTTP_PROXY
-ARG HTTPS_PROXY
-ARG NO_PROXY
-ARG http_proxy
-ARG https_proxy
-ARG no_proxy
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
-ENV NO_PROXY=${NO_PROXY}
-ENV http_proxy=${http_proxy}
-ENV https_proxy=${https_proxy}
-ENV no_proxy=${no_proxy}
 
 # Only public values may be passed as build arguments. Server credentials are
 # runtime-only and must never be recorded in an image layer or build history.
@@ -55,6 +27,8 @@ ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ARG WQN_SUPABASE_EXPECTED_HOST
 ARG WQN_ALLOW_HTTP_SUPABASE_ORIGIN
 ARG SITE_URL
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL
 ARG NEXT_TELEMETRY_DISABLED=1
 
 RUN apk add --no-cache libc6-compat
@@ -73,11 +47,14 @@ ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHA
 ENV WQN_SUPABASE_EXPECTED_HOST=${WQN_SUPABASE_EXPECTED_HOST}
 ENV WQN_ALLOW_HTTP_SUPABASE_ORIGIN=${WQN_ALLOW_HTTP_SUPABASE_ORIGIN}
 ENV SITE_URL=${SITE_URL}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+ENV NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL=${NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL}
 ENV NEXT_TELEMETRY_DISABLED=${NEXT_TELEMETRY_DISABLED}
 ENV NODE_ENV=production
 
 # Next.js requires this value at build time and embeds it in server-only build
 # output. A BuildKit secret keeps it out of ARG/ENV metadata and build layers.
+ARG WQN_BUILD_SECRET_VERSION
 RUN --mount=type=secret,id=next_server_actions_encryption_key,required=true \
     NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/next_server_actions_encryption_key)" \
     npm run build
@@ -86,18 +63,9 @@ RUN --mount=type=secret,id=next_server_actions_encryption_key,required=true \
 # Stage 3: Production runtime
 # ============================================================
 FROM ${BASE_NODE_IMAGE} AS runner
-ARG HTTP_PROXY
-ARG HTTPS_PROXY
-ARG NO_PROXY
-ARG http_proxy
-ARG https_proxy
-ARG no_proxy
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
-ENV NO_PROXY=${NO_PROXY}
-ENV http_proxy=${http_proxy}
-ENV https_proxy=${https_proxy}
-ENV no_proxy=${no_proxy}
+
+# Apply Alpine security fixes for BusyBox and OpenSSL ahead of the base tag.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 
 # Public values are embedded in the Next.js client bundle at build time.
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -105,6 +73,8 @@ ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ARG WQN_SUPABASE_EXPECTED_HOST
 ARG WQN_ALLOW_HTTP_SUPABASE_ORIGIN
 ARG SITE_URL
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL
 
 WORKDIR /app
 
@@ -116,6 +86,8 @@ ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHA
 ENV WQN_SUPABASE_EXPECTED_HOST=${WQN_SUPABASE_EXPECTED_HOST}
 ENV WQN_ALLOW_HTTP_SUPABASE_ORIGIN=${WQN_ALLOW_HTTP_SUPABASE_ORIGIN}
 ENV SITE_URL=${SITE_URL}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+ENV NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL=${NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL}
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -126,6 +98,8 @@ RUN addgroup --system --gid 1001 nodejs && \
 RUN mkdir .next && chown nextjs:nodejs .next
 
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/agent-marking.bundle.json ./agent-marking.bundle.json
+COPY --from=builder --chown=nextjs:nodejs /app/knowledge-registry.lock.json ./knowledge-registry.lock.json
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # sharp's native runtime: Next's file tracing copies the .node addon
