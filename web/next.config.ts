@@ -7,8 +7,23 @@ import { buildContentSecurityPolicy } from './lib/security-policy';
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 const projectRoot = path.resolve(__dirname);
 
+/**
+ * Vercel preview builds compile the app without the self-hosted Supabase
+ * environment. They exist to prove the branch builds, so an entirely absent
+ * pair of public Supabase values must not fail the build; the canonical public
+ * origin below is the documented fallback. Production builds -- self-hosted
+ * and Vercel production -- keep the strict host and key guards, and a preview
+ * that does define the variables is validated like any other build.
+ */
+const isVercelPreviewBuild =
+  process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'production';
+const missingPreviewSupabaseEnvironment =
+  isVercelPreviewBuild &&
+  !process.env.NEXT_PUBLIC_SUPABASE_URL &&
+  !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_OR_ANON_KEY;
+
 const supabaseEnvironment =
-  process.env.NODE_ENV === 'production'
+  process.env.NODE_ENV === 'production' && !missingPreviewSupabaseEnvironment
     ? validateSupabasePublicEnvironment({
         url: process.env.NEXT_PUBLIC_SUPABASE_URL,
         publishableKey:
@@ -20,8 +35,8 @@ const supabaseEnvironment =
     : null;
 
 const supabaseImageUrl = new URL(
-  supabaseEnvironment?.url ??
-    process.env.NEXT_PUBLIC_SUPABASE_URL ??
+  supabaseEnvironment?.url ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
     'https://data.helema.cn'
 );
 const supabaseImageProtocol = supabaseImageUrl.protocol.slice(0, -1) as

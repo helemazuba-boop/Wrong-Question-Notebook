@@ -18,7 +18,8 @@ export interface HeatmapWeek {
 export function buildHeatmapGrid(
   activityData: ActivityDay[],
   weeks: number = 26,
-  timezone: string = DEFAULT_TIMEZONE
+  timezone: string = DEFAULT_TIMEZONE,
+  todayStr = toDateInTimezone(new Date(), timezone)
 ): HeatmapWeek[] {
   const countMap = new Map<string, number>();
   for (const day of activityData) {
@@ -27,9 +28,6 @@ export function buildHeatmapGrid(
 
   // Find the max count for intensity scaling
   const maxCount = Math.max(1, ...activityData.map(d => d.activity_count));
-
-  const now = new Date();
-  const todayStr = toDateInTimezone(now, timezone);
 
   // Parse as UTC noon to avoid local-timezone day shifts
   const todayDate = new Date(todayStr + 'T12:00:00Z');

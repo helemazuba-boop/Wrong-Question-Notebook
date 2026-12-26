@@ -52,7 +52,8 @@ async function createSession(req: NextRequest) {
       createServiceClient(),
       auth.userId,
       auth.deviceId,
-      parsed.data
+      parsed.data,
+      auth.wordLanguage
     );
     const payload = createV3SuccessPayload(requestId, data);
     createWordStudySessionSuccessSchema.parse(payload);

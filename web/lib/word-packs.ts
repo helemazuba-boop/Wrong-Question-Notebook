@@ -3,6 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { WordToolError } from '@/lib/words';
 import {
+  WORD_STUDY_LEXICONS,
+  wordStudyLexicon,
+  type WordStudyLanguage,
+} from './word-language';
+import {
   WORD_PACK_MAX_BYTES,
   WORD_PACK_MAX_ENTRIES,
   WORD_PACK_SCHEMA_VERSION,
@@ -170,21 +175,24 @@ function buildStoragePath(deck: VisibleDeckRow, sha256: string): string {
 
 export async function loadVisibleWordPackDecks(
   supabase: SupabaseClient<any>,
-  userId: string
+  userId: string,
+  language: WordStudyLanguage | 'both' = 'en'
 ): Promise<VisibleDeckRow[]> {
-  const { data, error } = await supabase
+  const query = supabase
     .from('word_decks')
     .select(
       'id, title, description, source, subject_id, language, target_language, lexicon_type, is_system, revision, created_at, updated_at'
     )
     .is('archived_at', null)
     .eq('is_active', true)
-    .eq('lexicon_type', 'english_word')
     .or(`user_id.eq.${userId},is_system.eq.true`)
     .order('is_system', { ascending: false })
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(100);
+  const { data, error } = await (language === 'both'
+    ? query.in('lexicon_type', WORD_STUDY_LEXICONS)
+    : query.eq('lexicon_type', wordStudyLexicon(language)));
 
   if (error) databaseError('loadVisibleDecks', error);
   return data || [];
@@ -193,10 +201,11 @@ export async function loadVisibleWordPackDecks(
 export async function loadVisibleWordPackDecksByIds(
   supabase: SupabaseClient<any>,
   userId: string,
-  deckIds: string[]
+  deckIds: string[],
+  language: WordStudyLanguage | 'both' = 'en'
 ): Promise<VisibleDeckRow[]> {
   if (deckIds.length === 0) return [];
-  const { data, error } = await supabase
+  const query = supabase
     .from('word_decks')
     .select(
       'id, title, description, source, subject_id, language, target_language, lexicon_type, is_system, revision, created_at, updated_at'
@@ -204,12 +213,14 @@ export async function loadVisibleWordPackDecksByIds(
     .in('id', deckIds)
     .is('archived_at', null)
     .eq('is_active', true)
-    .eq('lexicon_type', 'english_word')
     .or(`user_id.eq.${userId},is_system.eq.true`)
     .order('is_system', { ascending: false })
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(100);
+  const { data, error } = await (language === 'both'
+    ? query.in('lexicon_type', WORD_STUDY_LEXICONS)
+    : query.eq('lexicon_type', wordStudyLexicon(language)));
 
   if (error) databaseError('loadVisibleDecksByIds', error);
   return data || [];
@@ -453,14 +464,16 @@ export async function loadWordStudyManifest(
   userId: string,
   origin: string,
   afterSequence: number,
-  limit = 100
+  limit = 100,
+  language: WordStudyLanguage = 'en'
 ): Promise<{
   cursor: string;
   has_more: boolean;
   decks: WordStudyManifestDeck[];
+  word_language?: 'ja';
 }> {
   const boundedLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
-  const { data: changes, error } = await supabase
+  const query = supabase
     .from('word_change_log')
     .select('sequence, deck_id, entity_kind, operation, payload')
     .gt('sequence', afterSequence)
@@ -468,6 +481,11 @@ export async function loadWordStudyManifest(
     .or(`user_id.is.null,user_id.eq.${userId}`)
     .order('sequence', { ascending: true })
     .limit(boundedLimit + 1);
+  const { data: changes, error } = await (language === 'ja'
+    ? query.eq('payload->>lexicon_type', wordStudyLexicon('ja'))
+    : query.or(
+        'payload->>lexicon_type.is.null,payload->>lexicon_type.eq.english_word'
+      ));
   if (error) databaseError('loadWordStudyManifest.changes', error);
 
   const page = (changes || []).slice(0, boundedLimit);
@@ -475,11 +493,22 @@ export async function loadWordStudyManifest(
     ? Number(page[page.length - 1].sequence)
     : afterSequence;
   const latestByDeck = new Map<string, (typeof page)[number]>();
-  for (const change of page) latestByDeck.set(change.deck_id, change);
+  for (const change of page) {
+    const type = change.payload?.lexicon_type;
+    // Earlier changes predate Japanese decks and belong to the legacy feed.
+    if (
+      type === wordStudyLexicon(language) ||
+      (type == null && language === 'en')
+    )
+      latestByDeck.set(change.deck_id, change);
+  }
 
-  const visibleDecks = await loadVisibleWordPackDecksByIds(supabase, userId, [
-    ...latestByDeck.keys(),
-  ]);
+  const visibleDecks = await loadVisibleWordPackDecksByIds(
+    supabase,
+    userId,
+    [...latestByDeck.keys()],
+    language
+  );
   const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
   const decks: WordStudyManifestDeck[] = [];
   for (const change of latestByDeck.values()) {
@@ -528,13 +557,15 @@ export async function loadWordStudyManifest(
     cursor: String(cursor),
     has_more: (changes || []).length > boundedLimit,
     decks,
+    ...(language === 'ja' && { word_language: 'ja' as const }),
   };
 }
 
 export async function getDownloadableWordPack(
   supabase: SupabaseClient<any>,
   userId: string,
-  packId: string
+  packId: string,
+  language: WordStudyLanguage = 'en'
 ): Promise<{
   pack: WordPackRow;
   deck: Pick<VisibleDeckRow, 'id' | 'title' | 'is_system'>;
@@ -564,7 +595,9 @@ export async function getDownloadableWordPack(
 
   const { data: deck, error: deckError } = await supabase
     .from('word_decks')
-    .select('id, title, is_system, user_id, is_active, archived_at')
+    .select(
+      'id, title, is_system, user_id, is_active, archived_at, lexicon_type'
+    )
     .eq('id', pack.deck_id)
     .maybeSingle();
   if (deckError) databaseError('getDownloadableWordPack.deck', deckError);
@@ -573,6 +606,7 @@ export async function getDownloadableWordPack(
     !deck ||
     !deck.is_active ||
     deck.archived_at ||
+    deck.lexicon_type !== wordStudyLexicon(language) ||
     !(deck.is_system || deck.user_id === userId)
   ) {
     throw new WordToolError('pack_not_found', 'Word pack not found', 404);

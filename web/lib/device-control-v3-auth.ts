@@ -4,6 +4,8 @@ import { createV3Error, createV3JsonResponse } from './device-control-v3';
 import { hashDeviceToken, isValidDeviceToken } from './esp32-token';
 import { logger } from './logger';
 import { createServiceClient } from './supabase-utils';
+import { accountIsActive } from './supabase/account-status';
+import { deviceWordLanguage, type WordStudyLanguage } from './word-language';
 
 export interface DeviceControlV3AuthContext {
   userId: string;
@@ -12,6 +14,7 @@ export interface DeviceControlV3AuthContext {
   configRevision: number;
   syncCursor: number;
   autoSyncIntervalMinutes: number;
+  wordLanguage: WordStudyLanguage;
 }
 
 const BEARER_PREFIX = 'Bearer ';
@@ -36,7 +39,7 @@ export async function authenticateDeviceControlV3(
   const { data: device, error } = await svc
     .from('esp32_devices')
     .select(
-      'id, user_id, hardware_id, mac_address, config_revision, sync_cursor, auto_sync_interval_minutes'
+      'id, user_id, hardware_id, mac_address, config_revision, sync_cursor, auto_sync_interval_minutes, protocol_capabilities'
     )
     .eq('access_token_hash', hashDeviceToken(token))
     .maybeSingle();
@@ -59,6 +62,23 @@ export async function authenticateDeviceControlV3(
     return createV3Error(requestId, 401, 'UNAUTHORIZED', false);
   }
 
+  try {
+    if (!(await accountIsActive(svc, device.user_id))) {
+      // Disabled is not invalid pairing: only 401 clears the firmware token.
+      // Keep this retryable so old firmware does not durably park its outbox
+      // on an unknown terminal code; reactivation must resume the same requests.
+      return createV3Error(requestId, 403, 'ACCOUNT_DISABLED', true, 60000);
+    }
+  } catch {
+    return createV3Error(
+      requestId,
+      503,
+      'AUTH_SERVICE_UNAVAILABLE',
+      true,
+      5000
+    );
+  }
+
   return {
     userId: device.user_id,
     deviceId: device.id,
@@ -66,6 +86,7 @@ export async function authenticateDeviceControlV3(
     configRevision: Number(device.config_revision),
     syncCursor: Number(device.sync_cursor),
     autoSyncIntervalMinutes: Number(device.auto_sync_interval_minutes),
+    wordLanguage: deviceWordLanguage(device.protocol_capabilities),
   };
 }
 

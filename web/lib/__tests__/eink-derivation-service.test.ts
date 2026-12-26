@@ -22,6 +22,7 @@ import {
   EINK_DERIVATION_PIPELINE_VERSION,
   renderEinkDerivations,
 } from '@/lib/eink-derivation-service';
+import { deriveProblemImageAssets } from '@/lib/problem-image-service';
 
 const BW_ID = 'a'.repeat(64);
 const GRAY_ID = 'b'.repeat(64);
@@ -40,6 +41,25 @@ beforeEach(() => {
     preview: Buffer.from('bw-preview'),
     gray4Wqni: Buffer.from('gray'),
     gray4Preview: Buffer.from('gray-preview'),
+  });
+});
+
+describe('problem image derivation', () => {
+  it('preserves the original asset and logs only the failure category', async () => {
+    const asset = {
+      path: 'user/u/original\nasset detail',
+      kind: 'image' as const,
+    };
+    mocks.renderEinkImage.mockRejectedValueOnce(new Error('raw image detail'));
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(deriveProblemImageAssets([asset])).resolves.toEqual([asset]);
+      expect(warning.mock.calls).toEqual([
+        ['[eink] derivation skipped', { reason: 'unexpected' }],
+      ]);
+    } finally {
+      warning.mockRestore();
+    }
   });
 });
 

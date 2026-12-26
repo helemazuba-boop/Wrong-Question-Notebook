@@ -2,18 +2,21 @@ import { createHash, randomBytes } from 'crypto';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockResolveClient, mockAllowsRedirect, mockFrom } = vi.hoisted(() => ({
-  mockResolveClient: vi.fn(),
-  mockAllowsRedirect: vi.fn(),
-  mockFrom: vi.fn(),
-}));
+const { mockResolveClient, mockAllowsRedirect, mockFrom, mockRpc } = vi.hoisted(
+  () => ({
+    mockResolveClient: vi.fn(),
+    mockAllowsRedirect: vi.fn(),
+    mockFrom: vi.fn(),
+    mockRpc: vi.fn(),
+  })
+);
 
 vi.mock('@/lib/oauth/clients', () => ({
   resolveClient: mockResolveClient,
   clientAllowsRedirectUri: mockAllowsRedirect,
 }));
 vi.mock('@/lib/supabase-utils', () => ({
-  createServiceClient: () => ({ from: mockFrom }),
+  createServiceClient: () => ({ from: mockFrom, rpc: mockRpc }),
 }));
 
 const { POST } = await import('@/app/api/oauth/token/route');
@@ -271,89 +274,93 @@ describe('authorization_code grant', () => {
 });
 
 describe('refresh_token grant', () => {
-  it('rotates the refresh token', async () => {
-    const row = tokenRow();
-    const calls = installSupabase(call => {
-      if (call.table === 'oauth_tokens' && call.op === 'select') {
-        return { data: row, error: null };
-      }
-      if (call.table === 'oauth_tokens' && call.op === 'update') {
-        return { data: { id: row.id }, error: null };
-      }
-      return { data: null, error: null };
-    });
-
-    const res = await POST(
+  const refreshToken = `wqn_rt_${'a'.repeat(64)}`;
+  function refresh() {
+    return POST(
       tokenRequest({
         grant_type: 'refresh_token',
-        refresh_token: `wqn_rt_${'a'.repeat(64)}`,
+        refresh_token: refreshToken,
         client_id: CLIENT_ID,
       })
     );
+  }
+
+  beforeEach(() => {
+    installSupabase(() => ({ data: tokenRow(), error: null }));
+  });
+
+  it('returns a new pair only after the rotation RPC succeeds', async () => {
+    const calls = installSupabase(() => ({ data: tokenRow(), error: null }));
+    mockRpc.mockResolvedValue({
+      data: { status: 'rotated', scope: 'mcp:all' },
+      error: null,
+    });
+    const res = await refresh();
 
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.access_token).toMatch(/^wqn_oa_/);
     expect(body.refresh_token).toMatch(/^wqn_rt_/);
-
-    // The old row is revoked before the replacement is minted.
-    const revoke = calls.find(
-      c => c.op === 'update' && c.payload?.revoked_at !== undefined
+    expect(body.expires_in).toBe(3600);
+    expect(mockRpc).toHaveBeenCalledExactlyOnceWith(
+      'oauth_rotate_refresh_token',
+      {
+        p_current_refresh_token_hash: createHash('sha256')
+          .update(refreshToken)
+          .digest('hex'),
+        p_client_id: CLIENT_ID,
+        p_resource: RESOURCE,
+        p_access_token_hash: createHash('sha256')
+          .update(body.access_token)
+          .digest('hex'),
+        p_refresh_token_hash: createHash('sha256')
+          .update(body.refresh_token)
+          .digest('hex'),
+        p_access_ttl_seconds: 3600,
+        p_refresh_ttl_seconds: 7776000,
+      }
     );
-    expect(revoke?.filters).toContainEqual(['is', 'revoked_at', null]);
-    expect(calls.some(c => c.op === 'insert')).toBe(true);
+    expect(calls.map(call => call.op)).toEqual(['select']);
   });
 
-  it('revokes the whole grant when a rotated token is replayed', async () => {
-    const row = tokenRow({ revoked_at: new Date().toISOString() });
-    const calls = installSupabase(call =>
-      call.table === 'oauth_tokens' && call.op === 'select'
-        ? { data: row, error: null }
-        : { data: null, error: null }
-    );
+  it.each([
+    ['reused', 'Refresh token is no longer valid'],
+    ['expired', 'Refresh token has expired'],
+    ['audience_mismatch', 'Refresh token audience mismatch'],
+    ['unknown', 'Unknown refresh token'],
+    ['inactive', 'The account is inactive'],
+  ])(
+    'maps the transaction outcome %s to invalid_grant',
+    async (status, description) => {
+      mockRpc.mockResolvedValue({ data: { status }, error: null });
+      const res = await refresh();
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: 'invalid_grant',
+        error_description: description,
+      });
+    }
+  );
 
-    const res = await POST(
-      tokenRequest({
-        grant_type: 'refresh_token',
-        refresh_token: `wqn_rt_${'b'.repeat(64)}`,
-        client_id: CLIENT_ID,
-      })
-    );
+  it('returns a server error when the transaction fails', async () => {
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: { code: '23505', message: 'private database error' },
+    });
+    const res = await refresh();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: 'server_error',
+      error_description: 'Token request could not be completed',
+    });
+  });
 
+  it('leaves refresh credentials unconsumed on client resolution failure', async () => {
+    mockResolveClient.mockResolvedValue(null);
+    const res = await refresh();
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('invalid_grant');
-
-    // Cascading revocation scoped to the (user, client) pair.
-    const cascade = calls.find(
-      c => c.op === 'update' && c.filters.some(f => f[1] === 'client_id')
-    );
-    expect(cascade?.filters).toContainEqual(['eq', 'user_id', USER_ID]);
-    expect(cascade?.filters).toContainEqual(['eq', 'client_id', CLIENT_ID]);
-  });
-
-  it('rejects an expired refresh token', async () => {
-    installSupabase(call =>
-      call.table === 'oauth_tokens' && call.op === 'select'
-        ? {
-            data: tokenRow({
-              refresh_token_expires_at: new Date(
-                Date.now() - 1000
-              ).toISOString(),
-            }),
-            error: null,
-          }
-        : { data: null, error: null }
-    );
-
-    const res = await POST(
-      tokenRequest({
-        grant_type: 'refresh_token',
-        refresh_token: `wqn_rt_${'c'.repeat(64)}`,
-        client_id: CLIENT_ID,
-      })
-    );
-
-    expect((await res.json()).error_description).toMatch(/expired/);
+    expect((await res.json()).error).toBe('invalid_client');
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it('rejects a refresh token presented with the wrong client_id', async () => {
@@ -373,6 +380,7 @@ describe('refresh_token grant', () => {
 
     expect((await res.json()).error).toBe('invalid_grant');
     expect(mockResolveClient).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 });
 

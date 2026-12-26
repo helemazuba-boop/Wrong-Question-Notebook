@@ -196,6 +196,9 @@ export interface OpenCodePendingProbe {
     formId: string
   ): Promise<OpenCodePendingQuestion | null>;
   sessionOutcome(sessionId: string): Promise<string>;
+  routing?(
+    sessionId: string
+  ): Promise<{ taskId: string; model: string; reason: string } | null>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -231,10 +234,6 @@ function previewValue(value: unknown, max = 160): string {
   return '';
 }
 
-function sleep(ms: number): Promise<null> {
-  return new Promise(resolve => setTimeout(resolve, ms)).then(() => null);
-}
-
 /** Pages the pending text deltas sent so far for one (message, ordinal) part. */
 function streamKey(data: Record<string, unknown>): string {
   const messageId = stringField(data, 'assistantMessageID');
@@ -259,18 +258,23 @@ function applyDelta(
   const clipped = clampUtf8Bytes(delta, MAX_DELTA_EVENT_BYTES);
   const key = streamKey(data);
   const round = stringField(data, 'assistantMessageID');
-  // [detail] Brief tier: rounds are model round-trips, and only the last one is
+  // A round change is a model round-trip, and only the last round's text is
   // the answer. The device appends deltas into one buffer, so a new round's
   // first text frame clears it -- otherwise every round's lead-in ("让我看看：")
-  // stays glued in front of the answer. An empty `agent.text` is the device's
-  // existing "replace the buffer with this text" frame, and it never blanks an
-  // already-mirrored block, so nothing flickers between rounds.
-  if (
-    state.detail < 1 &&
-    round &&
-    state.textRoundKey &&
-    round !== state.textRoundKey
-  ) {
+  // stays glued in front of the answer, which is the
+  // `11111-tooluse-1111122222-tooluse11111222223333` splice this fixed.
+  //
+  // This used to be gated on `state.detail < 1`, which made it a "brief tier
+  // only" nicety. That was backwards: the standard and full tiers are the ones
+  // that render reasoning and tool blocks between the text rounds, so they are
+  // the tiers where a round boundary is visible to the user as a splice. At
+  // detail >= 1 the device had no way to know a new round had started and just
+  // kept appending.
+  //
+  // An empty `agent.text` is the device's existing "replace the buffer with
+  // this text" frame, and it never blanks an already-mirrored block, so
+  // nothing flickers between rounds.
+  if (round && state.textRoundKey && round !== state.textRoundKey) {
     writer.emit('agent.text', { session_id: sessionId, text: '' });
   }
   if (round) state.textRoundKey = round;
@@ -308,16 +312,18 @@ function endText(
   if (!text) return;
   const key = streamKey(data);
   const round = stringField(data, 'assistantMessageID');
-  if (
-    state.detail < 1 &&
-    round &&
-    state.textRoundKey &&
-    round !== state.textRoundKey
-  ) {
-    // [detail] Brief tier: the bubble shows the newest round only. A round whose
-    // deltas already went out has been superseded, so replaying its full text
-    // would glue it back in front of the answer. A round whose deltas never
-    // arrived is still the best thing to show: it becomes the current round.
+  // Same round-change clear as `applyDelta`, for the round whose first text
+  // frame is an `ended` rather than a `delta` -- which is the common case on a
+  // mid-run attach, because the relay's lost-delta self-heal replays whole
+  // parts. Without this, attaching mid-run glues the previous round's text in
+  // front of the one being settled.
+  //
+  // A round whose deltas already went out has been superseded, so replaying its
+  // full text would glue it back in front of the answer. A round whose deltas
+  // never arrived is still the best thing to show: it becomes the current
+  // round. Both branches are why this cannot simply be removed: the clear and
+  // the "is this round already on the device" question are the same question.
+  if (round && state.textRoundKey && round !== state.textRoundKey) {
     if (roundHasDeltas(state, round)) return;
     state.textRoundKey = round;
     writer.emit('agent.text', { session_id: sessionId, text: '' });
@@ -340,6 +346,32 @@ function applyReasoningDelta(
   if (!delta) return;
   const clipped = clampUtf8Bytes(delta, MAX_REASONING_EVENT_BYTES);
   const key = streamKey(data);
+  // Reasoning precedes text inside a round (verified frame-by-frame on a real
+  // capture: reasoning.delta at :61, text.delta at :65), so this handler sees
+  // each round boundary *before* `applyDelta` does and issues the clear.
+  //
+  // It shares `textRoundKey` on purpose. An earlier draft gave reasoning its own
+  // key on the theory that reasoning advancing a shared key would suppress the
+  // text handler's clear. Measured, that is not what happens: the clear is
+  // relocated rather than suppressed, and on the real capture the two variants
+  // are frame-for-frame identical, so the extra key buys nothing.
+  //
+  // TWO clears, not one, because they are independent buffers on the device and
+  // both have the same staircase bug. `g_agent_thinking_text` is wiped once per
+  // turn, so without the reasoning clear the thinking bubble at round N holds
+  // rounds 1..N -- measured on the raw capture as
+  // ["Run the shell command.", "Run the shell command.Output: wqn-tool-probe"].
+  // The text clear is emitted here too rather than left to `applyDelta`, so the
+  // boundary is caught whichever kind of frame arrives first.
+  //
+  // Only reachable at detail >= 2, since that is when reasoning is projected at
+  // all, so it cannot affect tiers that never render a thinking block.
+  const round = stringField(data, 'assistantMessageID');
+  if (round && state.textRoundKey && round !== state.textRoundKey) {
+    writer.emit('agent.reasoning', { session_id: sessionId, text: '' });
+    writer.emit('agent.text', { session_id: sessionId, text: '' });
+  }
+  if (round) state.textRoundKey = round;
   if (key) {
     state.reasoningDeltas.set(
       key,
@@ -846,12 +878,18 @@ async function observeRunEnded(input: {
   } catch {
     return false;
   }
-  if (!outcome) return false;
+  if (!['succeeded', 'failed', 'interrupted'].includes(outcome)) return false;
   // The attach is over, so nothing it armed can be answered any more. Both
   // slots go: one kind's ask left armed on a finished attach would hold the bar
   // against a run that is already done.
   state.pendingPermission = null;
   state.pendingQuestion = null;
+  if (outcome !== 'succeeded') {
+    writer.emit('agent.error', {
+      session_id: sessionId,
+      message: outcome === 'interrupted' ? '执行已中止' : 'OpenCode 执行失败',
+    });
+  }
   writer.emit('agent.status', { session_id: sessionId, status: 'idle' });
   return true;
 }
@@ -860,8 +898,15 @@ export type OpenCodeRelayMode = 'run' | 'observe';
 
 /**
  * How a relay ended. The run route maps this onto the idempotency ledger; the
- * observe route ignores it. `client_closed` and `observe_ended` both mean no
- * terminator was seen -- the upstream run may still be executing.
+ * observe route ignores it entirely. `observe_ended` means an observe attach
+ * saw no terminator -- the upstream run may still be executing, and the observe
+ * route has no claim of its own to write, so nothing is recorded.
+ *
+ * `client_closed` instead means the device hung up, in *either* mode. On the
+ * observe route it is discarded along with `observe_ended`; on the run route it
+ * now retires the row as `failed/detached`, because a detached device cannot be
+ * waiting on it and a 30-minute lease is not a recovery path. See
+ * `terminalLedgerWrite` in the run route for the full reasoning.
  */
 export type OpenCodeRelayOutcome =
   | 'succeeded'
@@ -909,17 +954,42 @@ export async function relayOpenCodeEvents(input: {
   // would queue a second consumption and lose the chunk the first one yields.
   let pendingRead = reader.read();
   let tick = 0;
+  let nextPollAt = Date.now() + pollIntervalMs;
+  let routingNotice = '';
+  let routingPollAt = 0;
+  async function pollRouting(force = false) {
+    if (!probe?.routing || (!force && Date.now() < routingPollAt)) return;
+    routingPollAt = Date.now() + pollIntervalMs;
+    try {
+      const route = await probe.routing(input.sessionId);
+      if (route && route.taskId !== routingNotice) {
+        routingNotice = route.taskId;
+        input.writer.emit('agent.status', {
+          session_id: input.sessionId,
+          status: 'retry',
+          attempt: 1,
+          message: clampCodePoints(
+            `已切换至 ${route.model}（${route.reason}）`,
+            MAX_STATUS_MESSAGE_CHARS
+          ),
+        });
+      }
+    } catch {
+      /* accounting hooks independently fail closed */
+    }
+  }
+
   try {
     while (!input.writer.isClosed()) {
-      // OpenCode can stay silent for a whole LLM/tool stretch. One timer drives
-      // both the pending-ask poll and the heartbeat; a chunk always wins the
-      // race, so a busy run never pays for the poll.
-      const chunk = await Promise.race([pendingRead, sleep(pollIntervalMs)]);
-      if (chunk === null) {
+      // /event includes other sessions. Check the absolute deadline BEFORE
+      // reading: continuously ready unrelated bytes must not starve asks or
+      // recovery probes. Await each round so probes never overlap.
+      if (Date.now() >= nextPollAt) {
         tick += 1;
         if (tick % HEARTBEAT_EVERY_N_TICKS === 0) {
           input.writer.comment('keepalive');
         }
+        await pollRouting();
         if (probe) {
           await pollPendingAsks({
             probe,
@@ -937,8 +1007,18 @@ export async function relayOpenCodeEvents(input: {
           });
           if (ended) return 'observe_ended';
         }
+        nextPollAt = Date.now() + pollIntervalMs;
         continue;
       }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const chunk = await Promise.race([
+        pendingRead,
+        new Promise<null>(resolve => {
+          timer = setTimeout(() => resolve(null), nextPollAt - Date.now());
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (chunk === null) continue;
+      await pollRouting();
       pendingRead = reader.read();
       buffer += decoder.decode(chunk.value, { stream: !chunk.done });
       // An unbounded buffer is a memory leak waiting for a frame that never
@@ -984,6 +1064,16 @@ export async function relayOpenCodeEvents(input: {
         if (data) {
           try {
             const event: unknown = JSON.parse(data);
+            const candidate = asRecord(event);
+            if (
+              asRecord(candidate.data).sessionID === input.sessionId &&
+              [
+                'session.execution.succeeded',
+                'session.execution.failed',
+                'session.execution.interrupted',
+              ].includes(String(candidate.type))
+            )
+              await pollRouting(true);
             const result = emitNormalizedOpenCodeEvent(
               input.writer,
               event,

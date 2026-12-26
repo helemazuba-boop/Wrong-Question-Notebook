@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - release/note-baseline-prod
+      - validation/note4
       - 'ci/**'
 
 permissions:
@@ -36,6 +37,6 @@ jobs:
           fetch-depth: 0
 
       - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
