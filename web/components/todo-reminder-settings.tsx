@@ -141,7 +141,7 @@ export function TodoReminderSettings() {
             key={reminder.id}
             className="flex items-center justify-between gap-3"
           >
-            <span>
+            <span className="min-w-0 break-words">
               {reminder.title}
               {reminder.todo_push_deliveries?.length ? (
                 <small className="block text-muted-foreground">
@@ -164,7 +164,11 @@ export function TodoReminderSettings() {
               ) : null}
             </span>
             {!reminder.read_at && (
-              <Button variant="ghost" onClick={() => markRead(reminder.id)}>
+              <Button
+                variant="ghost"
+                className="shrink-0"
+                onClick={() => markRead(reminder.id)}
+              >
                 {t('markRead')}
               </Button>
             )}
