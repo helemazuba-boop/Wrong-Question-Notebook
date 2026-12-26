@@ -162,14 +162,15 @@ test('a due todo reaches the reminder inbox and survives a new document', async 
         .getByRole('heading', { name: 'Todo reminders', exact: true })
         .locator('..');
       await expect(inbox).toContainText(title);
-      await inbox
-        .getByRole('button', { name: 'Mark read', exact: true })
-        .click();
+      const markRead = inbox.getByRole('button', {
+        name: 'Mark read',
+        exact: true,
+      });
+      await markRead.click();
+      await expect(markRead).toHaveCount(0);
       await fresh.reload();
       await expect(inbox).toContainText(title);
-      await expect(
-        inbox.getByRole('button', { name: 'Mark read', exact: true })
-      ).toHaveCount(0);
+      await expect(markRead).toHaveCount(0);
     } finally {
       await fresh.close();
     }
