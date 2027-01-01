@@ -1,5 +1,5 @@
 import 'server-only';
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { accountIsActive } from '@/lib/supabase/account-status';
@@ -53,7 +53,7 @@ export function pushConfiguration() {
 }
 export async function processTodoReminders(
   client: SupabaseClient<any>,
-  send = webpush.sendNotification
+  send = sendNotification
 ) {
   const { data: enqueued, error: enqueueError } = await client.rpc(
     'enqueue_todo_reminders'
